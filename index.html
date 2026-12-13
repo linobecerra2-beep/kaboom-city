@@ -161,7 +161,7 @@ input[type=range]{width:200px;accent-color:#ffcf3f;height:40px}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
-const KB_VER='v5';try{fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(v=>{v=(v||'').trim();if(v&&v!==KB_VER){const u=new URL(location.href);if(u.searchParams.get('v')!==v){u.searchParams.set('v',v);location.replace(u.href)}}}).catch(()=>{})}catch(e){}
+const KB_VER='v5.1';try{fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(v=>{v=(v||'').trim();if(v&&v!==KB_VER){const u=new URL(location.href);if(u.searchParams.get('v')!==v){u.searchParams.set('v',v);location.replace(u.href)}}}).catch(()=>{})}catch(e){}
 
 {
 'use strict';
@@ -1196,7 +1196,7 @@ function aimPoint(o,d,maxD,out){const h=ray(o.x,o.y,o.z,d.x,d.y,d.z,maxD,RH);if(
 function airstrike(t){marker(t.x,t.y,t.z,3.2,'#ff2030');toast('¡Ataque aéreo en camino!');
   const yaw=P.yaw,fx=-Math.sin(yaw),fz=-Math.cos(yaw),g=MODELS.plane();g.rotation.y=yaw;g.scale.setScalar(1.3);scene.add(g);FLY.push({g,x:t.x-fx*170,z:t.z-fz*170,fx,fz,y:55,end:T+5});
   for(let k=0;k<9;k++)later(1.55+k*.09,()=>{const o=(k-4)*4.2;proj('airbomb',new V3(t.x+fx*(o-18),55,t.z+fz*(o-18)),new V3(fx*30,-5,fz*30))});later(1.5,()=>snd('launch',2,60))}
-function launchNuke(t){marker(t.x,t.y,t.z,4,'#ffcf3f');toast('¡BOMBA NUCLEAR EN 4 SEGUNDOS! Aléjate');later(2.6,()=>proj('nuke',new V3(t.x,95,t.z),new V3(0,-68,0)))}
+function launchNuke(t){t.x=Math.min(WM-8,Math.max(8,t.x));t.z=Math.min(WM-8,Math.max(8,t.z));marker(t.x,t.y,t.z,4,'#ffcf3f');toast('¡BOMBA NUCLEAR EN 4 SEGUNDOS! Aléjate');later(2.6,()=>proj('nuke',new V3(t.x,95,t.z),new V3(0,-68,0)))}
 const shockM=new THREE.Mesh(new THREE.RingGeometry(.92,1,64).rotateX(-PI/2),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}));scene.add(shockM);let shockT=-1;
 function nuke(x,y,z){carveDepth(x,y,z,30);NUKES.push({x,y,z,j:0,r:0,hit:false});NFX.push({x,y,z,t:0});flashA=1;shake=3;snd('boom',14,0);snd('boom',10,dist3(x,y,z));
   shockM.position.set(x,y+.5,z);shockT=0;boomL.position.set(x,y+10,z);boomL.intensity=8;boomL.distance=300;
