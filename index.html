@@ -161,7 +161,7 @@ input[type=range]{width:200px;accent-color:#ffcf3f;height:40px}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
-const KB_VER='v6.1';try{fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(v=>{v=(v||'').trim();if(v&&v!==KB_VER){const u=new URL(location.href);if(u.searchParams.get('v')!==v){u.searchParams.set('v',v);location.replace(u.href)}}}).catch(()=>{})}catch(e){}
+const KB_VER='v6.2';try{fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(v=>{v=(v||'').trim();if(v&&v!==KB_VER){const u=new URL(location.href);if(u.searchParams.get('v')!==v){u.searchParams.set('v',v);location.replace(u.href)}}}).catch(()=>{})}catch(e){}
 
 {
 'use strict';
@@ -1579,7 +1579,7 @@ const VDEF=[{id:'tank',n:'Tanque',d:'Cañón y ametralladora. Aplasta paredes y 
 function bringVeh(type){const v=VEH.find(q=>q.type===type);if(!v)return;if(P.veh)exitVeh();const fx=-Math.sin(P.yaw),fz=-Math.cos(P.yaw);
   if(type==='plane'){v.p.set(P.p.x-fx*10,Math.max(50,P.p.y+30),P.p.z-fz*10);v.yaw=P.yaw;v.pitch=0;v.spd=40;v.air=true;syncVeh(v);enterVeh(v);return}
   let x=clamp(P.p.x+fx*7,3,WM-3),z=clamp(P.p.z+fz*7,3,WM-3);
-  out:for(const d of[7,10,4,14,18,24])for(let a=0;a<8;a++){dx=Math.sin(Math.atan2(fx,fz)+[0,PI,PI/2,-PI/2,PI/4,-PI/4,3*PI/4,-3*PI/4][a]),dz=Math.cos(Math.atan2(fx,fz)+[0,PI,PI/2,-PI/2,PI/4,-PI/4,3*PI/4,-3*PI/4][a]);const X=clamp(P.p.x+dx*d,3,WM-3),Z=clamp(P.p.z+dz*d,3,WM-3),Y=colTop(X,Z,P.p.y+2);
+  out:for(const d of[7,10,4,14,18,24])for(let a=0;a<8;a++){const dx=Math.sin(Math.atan2(fx,fz)+[0,PI,PI/2,-PI/2,PI/4,-PI/4,3*PI/4,-3*PI/4][a]),dz=Math.cos(Math.atan2(fx,fz)+[0,PI,PI/2,-PI/2,PI/4,-PI/4,3*PI/4,-3*PI/4][a]);const X=clamp(P.p.x+dx*d,3,WM-3),Z=clamp(P.p.z+dz*d,3,WM-3),Y=colTop(X,Z,P.p.y+2);
     if(!ray(P.p.x,P.p.y+1,P.p.z,dx,0,dz,d,CRH)&&!hitBox(X,Y+.1,Z,1.6,2.6)&&!bldCol[Math.floor(X*2)+Math.floor(Z*2)*GX]){x=X;z=Z;break out}}
   v.p.set(x,colTop(x,z,P.p.y+2),z);v.yaw=P.yaw;v.vel.set(0,0,0);v.spd=0;syncVeh(v);toast(VDEF.find(d=>d.id===type).n+' a tu lado')}
 
