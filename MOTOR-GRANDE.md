@@ -143,3 +143,37 @@ Mapa real: ~3280 × 1902 vóxeles. Guardarlo todo como hoy ocuparía cientos de 
 - FPS (THR=4, esta PC): Alta 80 en la calle (publicada 87), Ultra 49. Escenarios: `sc_aereo.js`, `sc_frente.js`,
   `sc_split.js`, `sc_calls.js`, `sc_fpsU.js` (Ultra).
 - iPhone a 60 FPS: es el límite de Safari (WebKit), no del juego.
+
+## Tránsito aéreo, gente más lista y choques (14/12, sin publicar)
+- Escombros: piezas quietas revisan apoyo real (`debSup`: vóxel debajo u otra pieza quieta), si no, vuelven a caer;
+  al borrarse un montón viejo se revisan todas. Forma de piedra irregular (`debG`), no caja.
+- `carHit`: el jugador a pie y la gente chocan con carros y vehículos vacíos (cajas giradas `VBOX`); el techo sirve de
+  piso; si un carro te cae encima puedes salir.
+- Tránsito aéreo (`AIRS`, 5 cupos: avión de pasajeros, 2 avionetas, 2 helicópteros; vuelven cada 15–50 s).
+  Vuelan por encima del edificio más alto (`airH`). Se dañan con balas/láser (`airRay`), cohetes con espoleta de
+  proximidad (`airNear` en `updProj`), explosiones (`airBlast`) y nuclear. Muerte: `airKill` → caída física
+  (avión: sustentación que se apaga + alabeo creciente = espiral; helicóptero: sin rotor de cola gira y cae) →
+  `airCrash` con explosión (el grande: cadena de 4). En el agua se hunde. El helicóptero rodea las explosiones
+  y a quien le dispara. Sonido de motor del más cercano (`airSnd`).
+- Gente (92): destino propio (`npcGoal`), rodea obstáculos probando ángulos (`npcFree`), no se lanza a huecos ni al
+  agua (huyendo sí), espera en la acera antes de cruzar (`npcClear`), esquiva al vehículo que viene, sube las manos
+  solo si le apuntas, mira/graba explosiones lejanas (`npcLook`, estado 4).
+- Carros (24): paran en rojo en las 8 esquinas con semáforo (`semFor`); tocan corneta si los trancas.
+- Escenarios: `sc_flota*.js`, `sc_camina*.js`, `sc_carcol.js`, `sc_air*.js`, `sc_gente*.js`.
+
+## Mapa grande, rascacielos y modelos nuevos (14/12, sin publicar)
+- Mapa 2640 × 1584 m: se sumó Alto Barinas Sur (Av. Raúl Blonval López, Táchira, Luzern, Constancia, La Fe) al suroeste.
+  Calles de OpenStreetMap (`mapa/osm2.json`); edificios de Overture Maps (`mapa/edificios_ov.json`, sobre todo Google Open
+  Buildings: Microsoft no tiene casas en esa zona). `hacer_ciudad.py` arma `ciudad.json` (5640 huellas, 612 calles).
+  El origen se movió ~992 m al oeste: pruebas con coordenadas fijas del mapa viejo usan `sc_fpsW2.js` (suma 992).
+- Motor: número de trozo = columna (cx + cz·NCX, 14 bits) | cy (3 bits) → el índice del vóxel usa 32 bits y puede ser
+  negativo; leerlo siempre con `>>>` y `&`. `NCX·NCZ` debe ser ≤ 16384. Arreglado `subClear` (usaba la clave vieja).
+- Rascacielos: 9–11 torres de 14–28 pisos junto a la Av. 23 de Enero (`REAL_TW`), muro cortina de vidrio, interiores solo
+  en los 2 primeros pisos; caja lejana color vidrio.
+- Carros: 4 modelos por perfil (sedán, hatchback, SUV, pickup) con material de pintura con reflejos (`carMatI`, atributos
+  `pk`, `rm`); versión simple a más de 45 m (`CARML`); solo se dibujan los cercanos y a la vista (`carDraw`). Los autos
+  manejables usan la misma carrocería (`vehMesh`); tanque, excavadora nuevos; helicóptero y avión = modelos del tránsito aéreo.
+- Gente: proporciones de adulto, dos colores por parte (`ic2`: piel, pelo, zapatos), `npcMat`.
+- Rendimiento: cajas lejanas empacadas a < 1 km (`lodPack`), postes/farolas solo < 340 m (`propLOD`), escombros de 12
+  triángulos, nuclear revisa objetos cada 3 cuadros, minimapa dibuja solo su pedazo, tráfico nace en calles cercanas (`RGEN`).
+  Teléfono simulado en la misma tanda: calle 62 vs 39 (v8.08), nuclear 37 vs 6. Espoleta de cohete 4,5 m.

@@ -1,7 +1,10 @@
 # Convierte osm.json + edificios_ms.json en ciudad.json (metros del juego). Uso: python hacer_ciudad.py
 import json, math
-LON0, LAT0, LON1, LAT1 = -70.2433, 8.6212, -70.2284, 8.6126
-KX = 111320*math.cos(math.radians((LAT0+LAT1)/2)); KZ = 110574
+# 2632 × 1576 m: Alto Barinas (Parque La Federación) + Alto Barinas Sur (Av. Raúl Blonval López, Táchira, Luzern) al suroeste.
+# El juego tiene 2640 × 1584 m (4 m de borde a cada lado); el motor admite hasta 16384 columnas de 16 × 16 m.
+LAT0, LON1, KZ = 8.6212, -70.2284, 110574
+LAT1 = LAT0 - 1576/KZ
+KX = 111320*math.cos(math.radians((LAT0+LAT1)/2)); LON0 = LON1 - 2632/KX
 W, H = (LON1-LON0)*KX, (LAT0-LAT1)*KZ
 P = lambda lat, lon: (round((lon-LON0)*KX, 1), round((LAT0-lat)*KZ, 1))
 dentro = lambda pts, m=30: any(-m <= x <= W+m and -m <= z <= H+m for x, z in pts)
@@ -10,7 +13,7 @@ ANCHO = {'secondary':14,'secondary_link':8,'tertiary':10,'tertiary_link':7,'resi
 AREA = {('leisure','park'):'parque',('leisure','pitch'):'cancha',('leisure','swimming_pool'):'piscina',('natural','water'):'agua',
         ('amenity','parking'):'estac',('amenity','university'):'univ',('amenity','college'):'univ',('amenity','school'):'escuela',
         ('landuse','meadow'):'grama',('natural','grassland'):'grama',('leisure','sports_centre'):'cancha'}
-d = json.load(open('osm.json', encoding='utf-8'))
+d = json.load(open('osm2.json', encoding='utf-8'))
 calles, areas, rios, edif = [], [], [], []
 for e in d['elements']:
     if e['type'] != 'way' or 'geometry' not in e: continue
@@ -24,7 +27,7 @@ for e in d['elements']:
     else:
         for k, v in AREA:
             if t.get(k) == v: areas.append({'t': AREA[(k, v)], 'n': t.get('name', ''), 'p': flat[:-2]}); break
-for f in json.load(open('edificios_ms.json', encoding='utf-8')):
+for f in json.load(open('edificios_ov.json', encoding='utf-8')):
     g = f['geometry']['coordinates'][0]; pts = [P(la, lo) for lo, la in g]
     if dentro(pts, 0): edif.append({'p': [v for p in pts[:-1] for v in p], 'f': 'ms'})
 # semáforos reales (nodos de OSM); el juego los junta por cruce y los pone en la esquina
