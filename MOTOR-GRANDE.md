@@ -55,3 +55,91 @@ Mapa real: ~3280 × 1902 vóxeles. Guardarlo todo como hoy ocuparía cientos de 
 - Tráfico (`traffic`, red `RGN/RGE`): 14 autos por carril derecho; frenan y dan la vuelta ante huecos/escombros; física al ser golpeados.
 - Gente (56) alrededor del jugador, en aceras; se recicla al alejarse.
 - Teléfono simulado: calle ~110 FPS, explosión ~75, nuclear sobre edificios ~30. Prueba larga `sc_estab.js` sin errores.
+
+## Arreglos y cielo/agua (14/12, sin publicar)
+- Edificios que caían de un tiro: al soltarse y rearmarse (`stamp`), `g0` (base) se sumaba otra vez → `checkB` creía
+  que la base había perdido la mitad y tumbaba todo. Ahora `stamp` pone `g0=0`. Edificios anchos: columnas de concreto
+  cada 7 m (sin ellas las losas a >12 m de una pared caían al primer daño). Pruebas `sc_m4.js`, `sc_grande.js`.
+- "Teletransporte" hacia arriba: si algo quedaba dentro del jugador subía 0,5 m por cuadro sin tope. Ahora `unbury`:
+  sube hasta 1 m o se corre a un lado hasta 1,3 m; si está enterrado abre su hueco. Prueba `sc_tp.js`.
+- Cielo: resplandor de atardecer/amanecer hacia el sol (`gK`,`gC`,`gD`), sol rojizo, nubes altas con textura de ruido
+  (`SKYN`, 2 lecturas) teñidas, 40 s de crepúsculo (`DSK`). Todo en el mismo dibujo del cielo.
+- Agua real: caños, laguna y piscinas (`WDP` hondura por columna, `WKD` tipo; `strat` hunde el suelo), superficie en
+  `WLV`=GH-0,3 con 2 mallas (`waterReal`, refleja el cielo y brilla con el sol), `waterAt` la reconoce (nado). `sc_nado.js`.
+- FPS (THR=4) igual al original dentro del ruido.
+
+## Calles y redoma (14/12, sin publicar)
+- Objetos de calle en `poles` por tipo `k` (0 poste, 1 farola, 2 semáforo, 3 banco, 4 papelera) con malla propia
+  (`PKM`) y cuenta propia (antes poste y farola dibujaban todas las instancias vacías).
+- Semáforos (`streetFurniture`): nodos de OSM (`semaforos` en ciudad.json, agregado por `hacer_ciudad.py`) + cruces de
+  avenida con avenida o con calle "Avenida ...". Hoy salen 8 en 3 cruces. Luces `semL` cambian de fase (`updSem`).
+- Bancos y papeleras en los caminos de los parques (106 + 35).
+- Redoma de Punto Fresco (`REDO`), según fotos (IAM Venezuela 2017, Google Maps 2026): isla con grama y brocal
+  amarillo, fuente redonda turquesa, columna blanca lisa con disco y Zamora a caballo encabritado (`zamora`), 6 farolas.
+  La huella de la escultura vieja (demolida en 2014) ya no se arma como edificio (`RDI`).
+- Entrada UNELLEZ (`unellezGate`, foto Wikimedia 2008): pórtico de 3 pilares de ladrillo con techo de tejas sobre la
+  vía de servicio que sale al norte de la redoma, y valla blanca con el nombre. Las letras rojas "UNELLEZ VPDS" están
+  dentro del campus (sitio exacto desconocido): no puestas.
+- `propV`: objeto de vóxeles que solo marca sus columnas; `nl` = sin caja lejana. Prueba `sc_redoma.js` (VISTA en PRE).
+- Dibujos por cuadro 65 → 71.
+
+## Revisión de fallos y rendimiento (14/12, sin publicar)
+- M4 contra edificio grande: cada tiro hacía `checkB` completo (~180 000 vóxeles) → teléfono simulado 44 ms/cuadro
+  (picos 136). Ahora revisión local (`quickOK`/`reach`): los vecinos de lo quitado buscan el suelo (máx. 2500 pasos,
+  mismas reglas que checkB); si alguno no llega, o la base perdió demasiado (`gl`), o hubo >48 bajas (`rmF`), se hace
+  la completa. Resultado 11 ms/cuadro. `sc_prof.js` (perfil.py) y `sc_cae.js` (corte de piso y base caen; 1 vóxel no).
+- Cortes parciales (bala o láser a medio cortar) ya no piden revisión del edificio. `checkB` reutiliza su arreglo (`SPB`).
+- `stamp` cuenta la base al final (antes, si un trozo no se soltó, `put` no la contaba y el edificio no caía entero).
+- Semáforos, bancos, papeleras y letrero no se dibujan si no hay ninguno a <200 m (`cullFurn`): 71 → 67 dibujos.
+
+## Interiores y tierra suelta (14/12, sin publicar)
+- `stamp` arma por dentro: puerta de 2 casillas hacia la acera (sin pared ni reja, dintel WDD), escalera en zigzag
+  (franja 8×4, carril A sube a +x en pisos pares y B a −x en impares; el hueco de losa empieza 1 casilla antes para
+  no chocar la cabeza), tabiques `PART` cada 8 m con puerta de 1 m, piso de cerámica (oficina con alfombra si ≥4 pisos),
+  muebles en 4 puntos por cuarto y piso (cama, sofá, mesa, estante, mata, cocina, alfombra; escritorios en oficinas).
+  Pruebas: `sc_int.js` (entra por la puerta), `sc_int3.js` (sube 2 pisos), `sc_int4.js` (capturas).
+  Edificios con ~40 % más vóxeles (memoria 190→228 MB); FPS igual dentro del ruido.
+- Tierra sin base: `removeVoxel` anota tierra quitada en `GQ`; `groundCheck` (4 por cuadro) busca apoyo desde cada
+  vecino (`gFloat`: roca madre, trozo sin cargar, zona ya apoyada o >12 000 pasos = apoyada). Si queda suelta, cae como
+  bloque (`FBLK`, `updFall`, máx. 6 a la vez) con polvo, golpe y sacudida. `sc_tierra.js`: cuadro 8×8×6 cae 5 bloques.
+
+## Vegetación y suelo (14/12, sin publicar)
+- Árboles nuevos (`mergeT`, atributo `tk`: 0 corteza, 1 tronco de palma, 2 copa, 3 fronda, 4 pasto; `treeShader`):
+  palma con tronco curvo anillado, 14 frondas arqueadas con hojuelas en V (las de abajo secas) y cocos; mango con
+  tronco, 3 ramas y 9 copas abolladas con color por vértice (más oscuras abajo). Frondas y pasto con `treeMatD`
+  (doble cara; la cara de atrás usa la luz de delante, si no salía negra).
+- LOD y recorte (`treeLOD`): solo si la cámara se mueve o gira; fuera de vista se saltan; <75 m completos
+  (`palmM`/`mangoM`), 75–650 m simples (`palmL`/`mangoL`), más lejos no se dibujan. Cada árbol guarda `t.m`/`t.c`.
+- Pasto en relieve (`grassUpd`): hasta 2400 matas sobre vóxeles de pasto a <26 m, se rehace al avanzar 3 m o al
+  romper el suelo (`GRS.dirty`). OJO: un InstancedMesh que comparte material con otros con instanceColor también
+  necesita instanceColor (si no, three r128 se cae).
+- Suelo (rama kk 6 del shader): manchas verde/seco, terrones de tierra, piedritas y relieve que sigue al sol;
+  asfalto con grietas. Escenario `sc_veg.js` (capturas), `sc_arbol.js` (árbol destruido sale de la lista).
+- Se mantiene three.js r128: el cambio de motor obligaría a rehacer todo y no mejora el aspecto en teléfono.
+
+## Gráficos Ultra y armas realistas (14/12, sin publicar)
+- Calidad nueva "Ultra" (QUAL=2, por defecto; se guarda en `kbQ`; menú Baja/Media/Alta/Ultra). En Ultra:
+  `chunkMatU` (MeshStandard con la misma pintura de `chunkMatL`) → luz por píxel, relieve con normales movidas por
+  ruido (fuerte en tierra, piedra y escombros; se apaga a >55 m), rugosidad por material (vidrio pulido, zinc algo
+  metálico); sombras 4096 cada cuadro; resolución hasta 3× la pantalla. Costo en PC con THR=4: calle 95→60 FPS.
+- Armas (`VM`): piezas extruidas con bisel (`prof`, `rbox`), torneadas (`lathF`), cilindros, riel con dientes;
+  materiales MeshStandard (`VMT`) con reflejos de `ENV` (panorama pintado → PMREM `fromEquirectangular`; con
+  `fromScene` al iniciar salían NEGRAS) y texturas de código (`TX`: rayones, punteado, vetas, ranuras, etiqueta C4,
+  pantalla). Nunca poner `customProgramCacheKey` igual a todos (comparten programa y salen negras). Se dibujan delante
+  comprimiendo la profundidad en el vértice. Arma más cerca de la cámara: vm en (.19,-.2,-.3), giro .04.
+  Captura de todas: `scratchpad/capall.py` + `escenarios/sc_arma.js`.
+
+## Texturas reales, techos y bruma (14/12, sin publicar)
+- `tex/albedo.jpg` y `tex/normal.jpg` (Poly Haven CC0, ver `tex/LEEME.md`): 9 capas de 512 px → `DataTexture2DArray`
+  (`TEXL`, solo WebGL2). En Ultra el shader elige capa por material (kk) y proyecta según la cara; el color de la foto
+  multiplica el del juego (se conservan los colores) y el relieve reemplaza al ruido. Tras subirlas se suelta la copia
+  en memoria (`onUpdate`). Al publicar hay que subir la carpeta `tex/`. `copia_prueba.sh` ya la copia.
+- Techos planos: concreto gris, manto rojizo o aluminio (`roofPick`); pretil del color de la pared; tanques negros,
+  condensadores y caseta de escalera (BLD.y1 = techo + 7 para que caigan con el edificio). Aires de ventana (`ACU`)
+  sueltos por fuera: caen solos si se rompe la pared. Moldura blanca arriba en edificios de 2+ pisos.
+- Ultra: bruma desde 45 m teñida por el sol; polvo de derrumbe hasta 130 nubes que suben y duran 9–16 s;
+  la resolución automática solo baja si va a <30 FPS.
+- Armas: `bakeVM` junta las piezas por material y solo el arma en uso queda en la escena.
+- FPS (THR=4, esta PC): Alta 80 en la calle (publicada 87), Ultra 49. Escenarios: `sc_aereo.js`, `sc_frente.js`,
+  `sc_split.js`, `sc_calls.js`, `sc_fpsU.js` (Ultra).
+- iPhone a 60 FPS: es el límite de Safari (WebKit), no del juego.

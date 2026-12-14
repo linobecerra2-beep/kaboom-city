@@ -27,6 +27,8 @@ for e in d['elements']:
 for f in json.load(open('edificios_ms.json', encoding='utf-8')):
     g = f['geometry']['coordinates'][0]; pts = [P(la, lo) for lo, la in g]
     if dentro(pts, 0): edif.append({'p': [v for p in pts[:-1] for v in p], 'f': 'ms'})
-json.dump({'w': round(W, 1), 'h': round(H, 1), 'calles': calles, 'areas': areas, 'rios': rios, 'edificios': edif},
+# semáforos reales (nodos de OSM); el juego los junta por cruce y los pone en la esquina
+sem = [list(P(e['lat'], e['lon'])) for e in d['elements'] if e['type'] == 'node' and e.get('tags', {}).get('highway') == 'traffic_signals']
+json.dump({'w': round(W, 1), 'h': round(H, 1), 'calles': calles, 'areas': areas, 'rios': rios, 'edificios': edif, 'semaforos': sem},
           open('ciudad.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 print('mundo %.0f x %.0f m; calles %d, areas %d, rios %d, edificios %d' % (W, H, len(calles), len(areas), len(rios), len(edif)))
