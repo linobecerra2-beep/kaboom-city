@@ -181,7 +181,7 @@ input[type=range]{width:200px;accent-color:#ffcf3f;height:40px}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
-const KB_VER='v8.02';try{fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(v=>{v=(v||'').trim();if(v&&v!==KB_VER){const u=new URL(location.href);if(u.searchParams.get('v')!==v){u.searchParams.set('v',v);location.replace(u.href)}}}).catch(()=>{})}catch(e){}
+const KB_VER='v8.03';try{fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(v=>{v=(v||'').trim();if(v&&v!==KB_VER){const u=new URL(location.href);if(u.searchParams.get('v')!==v){u.searchParams.set('v',v);location.replace(u.href)}}}).catch(()=>{})}catch(e){}
 
 {
 'use strict';
@@ -241,9 +241,19 @@ function setV(i,m){const ci=i>>>15;let c=CK[ci];if(!c){if(!m&&(ci>>10)>=UGC)retu
 const solidW=(x,y,z)=>vget(Math.floor(x*2),Math.floor(y*2),Math.floor(z*2))!==0;
 const rubAt=(x,z,y)=>{const vx=Math.floor(x*2),vz=Math.floor(z*2);if(vx<0||vz<0||vx>=GX||vz>=GZ)return -1e9;const c=vx+vz*GX,r=rub[c];return r===0||(y!==undefined&&y<rubB[c]-.3)?-1e9:r};
 function colTop(x,z,fy){const vx=Math.floor(x*2),vz=Math.floor(z*2);let y=Math.min(GY-1,Math.floor(fy*2));for(;y>=0;y--)if(vget(vx,y,vz))break;const t=(y+1)*S,r=rubAt(x,z,fy);return r>t&&r<fy+1?r:t}
+// árboles por zonas de 8 m (para chocar sin revisar todos)
+let TGa=null,TGr=null;
+function treeGrid(){if(TGr===trees)return TGa;TGr=trees;TGa=new Map();for(const t of trees){const k=Math.floor(t.x/8)+Math.floor(t.z/8)*1000;let l=TGa.get(k);if(!l)TGa.set(k,l=[]);l.push(t)}return TGa}
+// árbol que toca un cilindro (x,z, radio r, de y a y+h). trunk=true: solo el tronco
+function treeAt(x,y,z,r,h,trunk){if(!trees.length)return null;const g=treeGrid(),cx=Math.floor(x/8),cz=Math.floor(z/8);
+  for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const l=g.get(cx+a+(cz+b)*1000);if(!l)continue;
+    for(const t of l){if(!t.alive)continue;const dx=x-t.x,dz=z-t.z,d2=dx*dx+dz*dz;if(d2>(r+3)*(r+3))continue;
+      const cr0=t.y+(t.t?2.2:8.6),top=t.y+(t.t?5.5:10.5),tr=t.t?.35:.3,cR=t.t?2:2.4;
+      if(y<cr0&&y+h>t.y&&d2<(r+tr)*(r+tr))return t;
+      if(!trunk&&y<top&&y+h>cr0&&d2<(r+cR)*(r+cR))return t}}return null}
 function hitBox(px,py,pz,r,h){
   const x0=Math.floor((px-r)*2),x1=Math.floor((px+r)*2),z0=Math.floor((pz-r)*2),z1=Math.floor((pz+r)*2),y0=Math.floor(py*2+.01),y1=Math.floor((py+h)*2-.01);
-  for(let y=y0;y<=y1;y++)for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++)if(vget(x,y,z))return true;return false}
+  for(let y=y0;y<=y1;y++)for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++)if(vget(x,y,z))return true;return !!treeAt(px,py,pz,r,h,true)}
 
 // zonas (chunks) de 32 vóxeles: el mismo número sirve para la memoria y para la malla
 // dirtyP: lo que el jugador acaba de romper (va primero); dirtyL: lo que falta de la carga inicial
@@ -1676,7 +1686,9 @@ function updVeh(v,dt,jx,jy){
     const tvx=(fx*jy+rx*jx)*21,tvz=(fz*jy+rz*jx)*21,tvy=(inp.jump?9:0)-(inp.run?9:0);
     v.vel.x+=(tvx-v.vel.x)*Math.min(1,dt*1.5);v.vel.z+=(tvz-v.vel.z)*Math.min(1,dt*1.5);v.vel.y+=(tvy-v.vel.y)*Math.min(1,dt*2.5);
     const nx=v.p.x+v.vel.x*dt,ny=v.p.y+v.vel.y*dt,nz=v.p.z+v.vel.z*dt;
-    if(hitBox(nx,ny+.3,nz,1.3,2.4)){const s=v.vel.length();v.vel.multiplyScalar(-.4);if(s>12){hurt(8);shake=.4;snd('thud',2,0)}}else v.p.set(clamp(nx,-40,WM+40),ny,clamp(nz,-40,WM+40));
+    const ht=treeAt(nx,ny+1.2,nz,2.6,1.6,false);
+    if(ht){const s=v.vel.length();if(s>9){killTree(ht,v.p.x,v.p.z);hurt(6);shake=.35;snd('thud',2,0);v.vel.multiplyScalar(.5)}else{const dx=v.p.x-ht.x,dz=v.p.z-ht.z,d=Math.hypot(dx,dz)||1;v.vel.x=dx/d*3;v.vel.z=dz/d*3;if(v.vel.y<0)v.vel.y=1}}
+    else if(hitBox(nx,ny+.3,nz,1.3,2.4)){const s=v.vel.length();v.vel.multiplyScalar(-.4);if(s>12){hurt(8);shake=.4;snd('thud',2,0)}}else v.p.set(clamp(nx,-40,WM+40),ny,clamp(nz,-40,WM+40));
     const g=colTop(v.p.x,v.p.z,v.p.y+.5);if(v.p.y<g){v.p.y=g;if(v.vel.y<0)v.vel.y=0}v.p.y=Math.min(v.p.y,GH+250);
     v.yaw+=angW(P.yaw-v.yaw)*Math.min(1,dt*2.5);
     const fs=v.vel.x*-Math.sin(v.yaw)+v.vel.z*-Math.cos(v.yaw),rs=v.vel.x*Math.cos(v.yaw)+v.vel.z*-Math.sin(v.yaw);
@@ -1696,6 +1708,7 @@ function flyPlane(v,dt,piloted){
   const g=colTop(v.p.x,v.p.z,v.p.y)+1.1;
   if(v.p.y<=g){if(v.air&&(v.pitch<-.28||!piloted)&&v.spd>18){crash(v);return}v.p.y=g;v.air=false;if(v.pitch<0)v.pitch=0;if(!piloted)v.spd=Math.max(0,v.spd-20*dt)}else if(v.p.y>g+.4)v.air=true;
   v.p.y=Math.min(v.p.y,GH+350);const rx=Math.cos(v.yaw)*4,rz=-Math.sin(v.yaw)*4;
+  if(v.spd>5&&v.air&&treeAt(v.p.x,v.p.y-.6,v.p.z,2.2,1.4,false)){crash(v);return}
   if(v.spd>5&&(solidW(v.p.x,v.p.y,v.p.z)||solidW(v.p.x+TV.x*4,v.p.y+TV.y*4,v.p.z+TV.z*4)||solidW(v.p.x+rx,v.p.y,v.p.z+rz)||solidW(v.p.x-rx,v.p.y,v.p.z-rz))){crash(v);return}
   syncVeh(v);
 }
