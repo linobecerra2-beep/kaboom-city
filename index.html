@@ -161,7 +161,7 @@ input[type=range]{width:200px;accent-color:#ffcf3f;height:40px}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
-const KB_VER='v7.1';try{fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(v=>{v=(v||'').trim();if(v&&v!==KB_VER){const u=new URL(location.href);if(u.searchParams.get('v')!==v){u.searchParams.set('v',v);location.replace(u.href)}}}).catch(()=>{})}catch(e){}
+const KB_VER='v8.0a';try{fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(v=>{v=(v||'').trim();if(v&&v!==KB_VER){const u=new URL(location.href);if(u.searchParams.get('v')!==v){u.searchParams.set('v',v);location.replace(u.href)}}}).catch(()=>{})}catch(e){}
 
 {
 'use strict';
@@ -171,11 +171,18 @@ const lin=h=>new THREE.Color(h).convertSRGBToLinear();
 const pick=a=>a[rnd()*a.length|0];
 
 /* ================= MUNDO EN VÓXELES (0,5 m) ================= */
-const S=.5,GX=576,GZ=576,GY=128,GXZ=GX*GZ,NV=GXZ*GY,WM=GX*S,L0=3,GH=L0*S;
-const grid=new Uint8Array(NV),bldCol=new Uint16Array(GXZ),rub=new Float32Array(GXZ),rubB=new Float32Array(GXZ),DEP=new Float32Array(GXZ),DEPMIN=-100;
-const MATC=new Float32Array(768),MATHP=new Uint8Array(256),MATF=new Uint8Array(256);let nMat=0;const matMap=new Map();
-const F_GLASS=1,F_LOOSE=2,F_GROUND=4,F_FUEL=8,F_FURN=16;
-function M(hex,hp,f=0){const k=hex+'_'+hp+'_'+f;let id=matMap.get(k);if(id)return id;if(nMat>=254)return 1;id=++nMat;const c=lin(hex);MATC[id*3]=c.r;MATC[id*3+1]=c.g;MATC[id*3+2]=c.b;MATHP[id]=hp;MATF[id]=f;matMap.set(k,id);return id}
+/* El mundo va de la roca madre (y=0) hacia arriba: UG vóxeles de subsuelo (32 m), 3 capas de calle y lo construido.
+   Se guarda por trozos de 32³ que solo existen si algo se construyó o se rompió; el subsuelo sin tocar se calcula
+   (capas de tierra) y el cielo vacío no ocupa memoria. Índice i = lx | lz<<5 | ly<<10 | cx<<15 | cz<<20 | cy<<25. */
+const S=.5,GX=576,GZ=576,GY=256,GXZ=GX*GZ,UG=64,L0=UG+3,GH=L0*S,WM=GX*S,UGC=UG>>5;
+const CH=32,NCX=GX/CH,NCZ=GZ/CH,NCY=GY/CH,NCH=1024*NCY;
+const CK=new Array(NCH).fill(null),ccnt=new Int32Array(NCH);
+const ix=(x,y,z)=>(x&31)|((z&31)<<5)|((y&31)<<10)|((x>>5)<<15)|((z>>5)<<20)|((y>>5)<<25);
+const iX=i=>(((i>>>15)&31)<<5)|(i&31),iZ=i=>(((i>>>20)&31)<<5)|((i>>>5)&31),iY=i=>((i>>>25)<<5)|((i>>>10)&31),iC=i=>iX(i)+iZ(i)*GX;
+const bldCol=new Uint16Array(GXZ),rub=new Float32Array(GXZ),rubB=new Float32Array(GXZ);
+const MATC=new Float32Array(768),MATHP=new Uint8Array(256),MATF=new Uint8Array(256),MATR=new Float32Array(256).fill(1);let nMat=0;const matMap=new Map();
+const F_GLASS=1,F_LOOSE=2,F_GROUND=4,F_FUEL=8,F_FURN=16,F_OIL=32;
+function M(hex,hp,f=0){const k=hex+'_'+hp+'_'+f;let id=matMap.get(k);if(id)return id;if(nMat>=254)return 1;id=++nMat;const c=lin(hex);MATC[id*3]=c.r;MATC[id*3+1]=c.g;MATC[id*3+2]=c.b;MATHP[id]=hp;MATF[id]=f;MATR[id]=f&F_GROUND?.85:1;matMap.set(k,id);return id}
 const dark=(h,f)=>'#'+new THREE.Color(h).multiplyScalar(f).getHexString();
 const DIRT=M('#6b4f36',4,4),GRAVEL=M('#6e6a64',5,4),ASPH=M('#3d3f45',5,4),ASPH2=M('#45474d',5,4),LINEY=M('#e1b12c',5,4),LINEW=M('#e4e4dc',5,4),
   WALK=M('#c9c1b1',4,4),WALK2=M('#bab19f',4,4),GRASS=M('#5a9a3c',2,4),GRASS2=M('#67a845',2,4),PLAZA=M('#d6c39c',4,4),PLAZA2=M('#bea47a',4,4),
@@ -184,32 +191,51 @@ const DIRT=M('#6b4f36',4,4),GRAVEL=M('#6e6a64',5,4),ASPH=M('#3d3f45',5,4),ASPH2=
   CONC=M('#bdb9b0',4),CONC2=M('#a29e96',6),GLASS=M('#6fa3bd',1,1),GLASSD=M('#33505e',1,1),REJA=M('#2a2a2e',4),
   TILE=M('#a9472f',2),TILE2=M('#913c28',2),ZINC=M('#a2a9ad',2),SHUT=M('#8e959b',3),WHITE=M('#f1ede3',3),STONE=M('#9b9488',6),BRONZE=M('#4f4029',7),
   FUEL=M('#d32b2b',2,F_FUEL),FUELW=M('#eeeeee',2,F_FUEL),CANOPY=M('#ececec',3),RED=M('#c8102e',3),TANKW=M('#2c3e50',3),WOOD=M('#7a5434',2);
+// capas del subsuelo (de arriba hacia abajo); MATR = cuánto se deja romper por una explosión (1 = normal, 0 = nada)
+const CLAY=M('#93623f',4,F_GROUND),GRAV2=M('#7e786e',3,F_GROUND|F_LOOSE),ROCK=M('#7a756c',8,F_GROUND),HARD=M('#4d4a46',20,F_GROUND),
+  HOT=M('#8c3b1f',12,F_GROUND),OIL=M('#15120f',3,F_GROUND|F_OIL),BEDROCK=M('#26221f',255,F_GROUND);
+MATR[DIRT]=.95;MATR[CLAY]=.8;MATR[GRAV2]=.95;MATR[ROCK]=.55;MATR[HARD]=.36;MATR[HOT]=.45;MATR[OIL]=.9;MATR[BEDROCK]=0;
 const STAIN=[M('#b83a3a',1,1),M('#3a62b8',1,1),M('#d9a23a',1,1),M('#3aa05a',1,1)];
 const RUBS=[RUB1,RUB2,RUB3,RUB4];
 const BRKS=[M('#a24a2a',3),M('#b35a32',3),M('#8e3f24',3),M('#9c5236',3)];const brk=()=>BRKS[(rnd()*4)|0];
 const HW=['#f3e3c3','#f1c27d','#e8a87c','#f6d55c','#a8d5ba','#9ec9e2','#e7a9a0','#f7f3ea','#d4b5e0','#c9e4ca','#f4b183','#87bfc9','#e9d9a6','#ffffff','#f2a65a'];
 const CWL=['#e8e4dc','#d6d0c4','#c7d3da','#f0e6d2','#c9c2b0','#dfe6e9','#e6d5b8'];
-const vget=(x,y,z)=>y>=GY?0:(x<0||z<0||x>=GX||z>=GZ)?(y<L0?1:0):y<0?((y+.5)*S<DEP[x+z*GX]?DIRT:0):grid[x+z*GX+y*GXZ];
-const depTop=c=>Math.ceil(DEP[c]*2-.5)/2;
+// subsuelo sin tocar: capas con bordes ondulados (SO1, SO2 por columna) y bolsas de petróleo (PCK, por trozo)
+const SO1=new Int8Array(GXZ),SO2=new Int8Array(GXZ),PCK=new Array(NCH).fill(null);
+function strat(x,y,z){if(y<2)return BEDROCK;const c=x+z*GX,d=UG-1-y,a=SO1[c],b=SO2[c];
+  if(d<3+a)return DIRT;if(d<8+a)return CLAY;if(d<14+b)return GRAV2;
+  if(d>=16&&d<46){const L=PCK[(x>>5)|((z>>5)<<5)|((y>>5)<<10)];if(L)for(let k=0;k<L.length;k++){const p=L[k],dx=(x-p[0])/p[3],dy=(y-p[1])/p[4],dz=(z-p[2])/p[3];if(dx*dx+dy*dy+dz*dz<1)return OIL}}
+  if(d<30+b)return ROCK;if(d<46+a)return HARD;return HOT}
+function genStrata(){for(let z=0;z<GZ;z++)for(let x=0;x<GX;x++){const c=x+z*GX;
+    SO1[c]=Math.round(1.3*Math.sin(x*.043+1.7)*Math.cos(z*.037)+.8*Math.sin((x+z)*.11)+.4*Math.sin(x*.29-z*.23));
+    SO2[c]=Math.round(1.6*Math.sin(x*.027-z*.033+.4)+.9*Math.cos(x*.09+z*.071))}
+  PCK.fill(null);const n=Math.round(GXZ/4200);
+  for(let k=0;k<n;k++){const p=[4+rnd()*(GX-8),UG-1-(18+rnd()*24),4+rnd()*(GZ-8),4+rnd()*6,2+rnd()*2.5];
+    for(let cy=Math.max(0,(p[1]-p[4])>>5);cy<=Math.min(UGC-1,(p[1]+p[4])>>5);cy++)for(let cz=Math.max(0,(p[2]-p[3])>>5);cz<=Math.min(NCZ-1,(p[2]+p[3])>>5);cz++)
+      for(let cx=Math.max(0,(p[0]-p[3])>>5);cx<=Math.min(NCX-1,(p[0]+p[3])>>5);cx++){const ci=cx|(cz<<5)|(cy<<10);(PCK[ci]||(PCK[ci]=[])).push(p)}}}
+const gv=i=>{const c=CK[i>>>15];return c?c[i&32767]:(i>>>25)<UGC?strat(iX(i),iY(i),iZ(i)):0};
+const vget=(x,y,z)=>{if(y>=GY)return 0;if(x<0||z<0||x>=GX||z>=GZ)return y<L0?1:0;if(y<0)return BEDROCK;const c=CK[(x>>5)|((z>>5)<<5)|((y>>5)<<10)];return c?c[(x&31)|((z&31)<<5)|((y&31)<<10)]:y<UG?strat(x,y,z):0};
+// un trozo se crea la primera vez que algo cambia en él (el del subsuelo nace con sus capas)
+function matCK(ci){const c=new Uint8Array(32768),cy=ci>>10;if(cy<UGC){const ox=(ci&31)<<5,oz=((ci>>5)&31)<<5,oy=cy<<5;let l=0;for(let y=0;y<32;y++)for(let z=0;z<32;z++)for(let x=0;x<32;x++)c[l++]=strat(ox+x,oy+y,oz+z)}CK[ci]=c;return c}
+function setV(i,m){const ci=i>>>15;let c=CK[ci];if(!c){if(!m&&(ci>>10)>=UGC)return;c=matCK(ci)}const l=i&32767,o=c[l];if(o===m)return;c[l]=m;if(!o)ccnt[ci]++;else if(!m)ccnt[ci]--}
 const solidW=(x,y,z)=>vget(Math.floor(x*2),Math.floor(y*2),Math.floor(z*2))!==0;
 const rubAt=(x,z,y)=>{const vx=Math.floor(x*2),vz=Math.floor(z*2);if(vx<0||vz<0||vx>=GX||vz>=GZ)return -1e9;const c=vx+vz*GX,r=rub[c];return r===0||(y!==undefined&&y<rubB[c]-.3)?-1e9:r};
-function colTop(x,z,fy){const vx=Math.floor(x*2),vz=Math.floor(z*2);let y=Math.min(GY-1,Math.floor(fy*2));for(;y>=0;y--)if(vget(vx,y,vz))break;let t=(y+1)*S;if(y<0)t=(vx>=0&&vz>=0&&vx<GX&&vz<GZ)?depTop(vx+vz*GX):0;const r=rubAt(x,z,fy);return r>t&&r<fy+1?r:t}
+function colTop(x,z,fy){const vx=Math.floor(x*2),vz=Math.floor(z*2);let y=Math.min(GY-1,Math.floor(fy*2));for(;y>=0;y--)if(vget(vx,y,vz))break;const t=(y+1)*S,r=rubAt(x,z,fy);return r>t&&r<fy+1?r:t}
 function hitBox(px,py,pz,r,h){
   const x0=Math.floor((px-r)*2),x1=Math.floor((px+r)*2),z0=Math.floor((pz-r)*2),z1=Math.floor((pz+r)*2),y0=Math.floor(py*2+.01),y1=Math.floor((py+h)*2-.01);
   for(let y=y0;y<=y1;y++)for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++)if(vget(x,y,z))return true;return false}
 
-// zonas (chunks) de 32 vóxeles
-const CH=32,NCX=GX/CH,NCZ=GZ/CH,NCY=GY/CH,NCH=NCX*NCY*NCZ;
-const ccnt=new Int32Array(NCH),cdirty=new Uint8Array(NCH),dirtyL=[];let dHead2=0,meshReady=false;
-const chunkOf=(x,y,z)=>(x>>5)+(z>>5)*NCX+(y>>5)*NCX*NCZ;
-function mdc(cx,cy,cz){if(cx<0||cy<0||cz<0||cx>=NCX||cy>=NCY||cz>=NCZ)return;const c=cx+cz*NCX+cy*NCX*NCZ;if(!cdirty[c]){cdirty[c]=1;dirtyL.push(c)}}
+// zonas (chunks) de 32 vóxeles: el mismo número sirve para la memoria y para la malla
+// dirtyP: lo que el jugador acaba de romper (va primero); dirtyL: lo que falta de la carga inicial
+const cdirty=new Uint8Array(NCH),dirtyL=[],dirtyP=[];let dHead2=0,meshReady=false;
+const chunkOf=(x,y,z)=>(x>>5)|((z>>5)<<5)|((y>>5)<<10);
+function mdc(cx,cy,cz){if(cx<0||cy<0||cz<0||cx>=NCX||cy>=NCY||cz>=NCZ)return;const c=cx|(cz<<5)|(cy<<10);if(meshReady){if(cdirty[c]!==2){cdirty[c]=2;dirtyP.push(c)}}else if(!cdirty[c]){cdirty[c]=1;dirtyL.push(c)}}
 function markDirty(x,y,z){const cx=x>>5,cy=y>>5,cz=z>>5;mdc(cx,cy,cz);const a=x&31,b=y&31,c=z&31;if(a===0)mdc(cx-1,cy,cz);else if(a===31)mdc(cx+1,cy,cz);if(b===0)mdc(cx,cy-1,cz);else if(b===31)mdc(cx,cy+1,cz);if(c===0)mdc(cx,cy,cz-1);else if(c===31)mdc(cx,cy,cz+1)}
 let CUR=0;const BLD=[null];
 function put(x,y,z,m){
-  if(x<0||z<0||y<0||x>=GX||z>=GZ||y>=GY)return;const i=x+z*GX+y*GXZ,o=grid[i];if(o===m)return;
+  if(x<0||z<0||y<0||x>=GX||z>=GZ||y>=GY)return;const i=ix(x,y,z),o=gv(i);if(o===m)return;
   if(CUR&&bldCol[x+z*GX]!==CUR)return;
-  grid[i]=m;if(!o)ccnt[chunkOf(x,y,z)]++;else if(!m)ccnt[chunkOf(x,y,z)]--;
-  if(meshReady)markDirty(x,y,z);
+  setV(i,m);if(meshReady)markDirty(x,y,z);
   if(CUR&&m){const b=BLD[CUR];if(y>b.y1)b.y1=y;if(y===L0&&!o&&!(MATF[m]&F_FURN))b.g0++}
 }
 // desplazamientos ordenados por distancia (explosiones y onda nuclear)
@@ -304,7 +330,7 @@ const sky=new THREE.Mesh(new THREE.SphereGeometry(950,24,12),new THREE.ShaderMat
   fragmentShader:'uniform vec3 top,hor,sd;varying vec3 vD;void main(){float t=clamp(vD.y*1.5,0.0,1.0);vec3 c=mix(hor,top,pow(t,.65));float s=max(dot(vD,sd),0.0);c+=vec3(1.0,.92,.75)*(pow(s,700.0)*2.5+pow(s,10.0)*.18);if(vD.y<0.0)c=hor;gl_FragColor=vec4(c,1.0);}'}));
 sky.renderOrder=-1;scene.add(sky);
 // piedemonte andino al oeste y línea de árboles del llano
-{const mk=(dist,a0,a1,hmin,hmax,col,seg)=>{const p=[];for(let i=0;i<seg;i++){const a=a0+(a1-a0)*i/(seg-1),h=hmin+(hmax-hmin)*(.5+.5*Math.sin(i*.7)*Math.cos(i*.23)+.3*Math.sin(i*2.1))*.8;const x=WM/2+Math.cos(a)*dist,z=WM/2+Math.sin(a)*dist;p.push(x,0,z,x,Math.max(4,h),z)}
+{const mk=(dist,a0,a1,hmin,hmax,col,seg)=>{const p=[];for(let i=0;i<seg;i++){const a=a0+(a1-a0)*i/(seg-1),h=hmin+(hmax-hmin)*(.5+.5*Math.sin(i*.7)*Math.cos(i*.23)+.3*Math.sin(i*2.1))*.8;const x=WM/2+Math.cos(a)*dist,z=WM/2+Math.sin(a)*dist;p.push(x,GH,z,x,GH+Math.max(4,h),z)}
   const idx=[];for(let i=0;i<seg-1;i++){const b=i*2;idx.push(b,b+2,b+1,b+1,b+2,b+3)}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setIndex(idx);
   scene.add(new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:lin(col),fog:false,side:THREE.DoubleSide})))};
  mk(820,PI*.62,PI*1.38,40,150,'#93aab9',70);mk(700,PI*.72,PI*1.25,20,80,'#87a0ae',50);mk(430,0,PI*2,8,16,'#7d9886',140)}
@@ -317,7 +343,7 @@ sky.renderOrder=-1;scene.add(sky);
 const MATK=new Uint8Array(256);
 {const k=(n,...ids)=>ids.forEach(i=>MATK[i]=n);
  k(1,GLASS,GLASSD,...STAIN);k(2,ZINC,SHUT,REJA,TANKW,CANOPY,RED,BRONZE,FUEL,FUELW);k(3,CONC,CONC2,STONE,WALK,WALK2,PLAZA,PLAZA2,PATIO,COURT);
- k(4,TILE,TILE2);k(5,ASPH,ASPH2,LINEY,LINEW,GRAVEL);k(6,GRASS,GRASS2,DIRT);k(7,WOOD);k(8,RUB1,RUB2,RUB3,RUB4,BURNT,BURNT2);k(9,...BRKS)}
+ k(4,TILE,TILE2);k(5,ASPH,ASPH2,LINEY,LINEW,GRAVEL);k(6,GRASS,GRASS2,DIRT,CLAY);k(5,GRAV2);k(8,ROCK,HARD,HOT,OIL,BEDROCK);k(7,WOOD);k(8,RUB1,RUB2,RUB3,RUB4,BURNT,BURNT2);k(9,...BRKS)}
 const chunkMat=new THREE.MeshLambertMaterial({vertexColors:true});
 // ruido de las superficies precalculado en una textura 3D (WebGL2): 1 lectura en vez de 8 cálculos por píxel
 const NZT=(()=>{if(!R.capabilities.isWebGL2)return null;const N=64,d=new Uint8Array(N*N*N);let q=12345;for(let i=0;i<d.length;i++){q=(q*1103515245+12345)>>>0;d[i]=q>>>24}
@@ -368,7 +394,7 @@ ${NZT?'uniform highp sampler3D nzT;float vn(vec3 p){vec3 i=floor(p),f=fract(p);f
     if(kn.y>0.6)c*=0.86+0.26*vn(q*12.0);
     c*=mix(1.0,0.6,smoothstep(3.0,40.0,1.5-q.y));diffuseColor.rgb=c;sh=1.0;}
   else{sh=0.72+0.28*n2+0.2*(n3-0.5);}
-  float kao=(abs(kn.y)>0.5||kk>9.5)?1.0:mix(0.68,1.0,clamp((kp.y-1.5)/1.8,0.0,1.0));
+  float kao=(abs(kn.y)>0.5||kk>9.5)?1.0:mix(0.68,1.0,clamp((kp.y-${GH.toFixed(2)})/1.8,0.0,1.0));
   diffuseColor.rgb*=sh*kao;`)};
 const chunks=new Array(NCH).fill(null);
 const MQ=60000,bP=new Float32Array(MQ*12),bN=new Float32Array(MQ*12),bC=new Float32Array(MQ*12),bK=new Float32Array(MQ*4),bI=new Uint32Array(MQ*6),MK=new Int16Array(CH*CH);
@@ -378,12 +404,13 @@ const PD=CH+2,PB=new Uint8Array(PD*PD*PD),PST=[1,PD*PD,PD],P0=1+PD+PD*PD;
 function fillPB(ox,oy,oz){
   for(let y=-1;y<=CH;y++){const gy=oy+y;for(let z=-1;z<=CH;z++){const gz=oz+z,off=(z+1)*PD+(y+1)*PD*PD;
     if(gy<0||gy>=GY||gz<0||gz>=GZ){PB.fill(gy<0?1:(gy<GY&&gy<L0)?1:0,off,off+PD);continue}
-    const base=gz*GX+gy*GXZ;
-    if(ox>0&&ox+CH<GX)PB.set(grid.subarray(base+ox-1,base+ox+CH+1),off);
-    else for(let x=-1;x<=CH;x++){const gx=ox+x;PB[off+x+1]=(gx<0||gx>=GX)?(gy<L0?1:0):grid[base+gx]}}}
+    // los 32 del centro vienen seguidos del mismo trozo; los 2 bordes, de los vecinos
+    const ck=CK[(ox>>5)|((gz>>5)<<5)|((gy>>5)<<10)],ro=((gz&31)<<5)|((gy&31)<<10);
+    if(ck)PB.set(ck.subarray(ro,ro+CH),off+1);else if(gy<UG)for(let x=0;x<CH;x++)PB[off+x+1]=strat(ox+x,gy,gz);else PB.fill(0,off+1,off+CH+1);
+    PB[off]=vget(ox-1,gy,gz);PB[off+CH+1]=vget(ox+CH,gy,gz)}}
 }
 function meshChunk(ci){
-  const cx=ci%NCX,cz=((ci/NCX)|0)%NCZ,cy=(ci/(NCX*NCZ))|0,ox=cx*CH,oy=cy*CH,oz=cz*CH;let nq=0;
+  const cx=ci&31,cz=(ci>>5)&31,cy=ci>>10,ox=cx*CH,oy=cy*CH,oz=cz*CH;let nq=0;
   if(ccnt[ci]>0){
     fillPB(ox,oy,oz);if(SUB.size)subClear(cx,cy,cz,ox,oy,oz);
     for(let d=0;d<3;d++){
@@ -404,7 +431,7 @@ function meshChunk(ci){
             const px=(ox+xs[0])*S,py=(oy+xs[1])*S,pz=(oz+xs[2])*S,o=nq*12;
             bP[o]=px;bP[o+1]=py;bP[o+2]=pz;bP[o+3]=px+du[0];bP[o+4]=py+du[1];bP[o+5]=pz+du[2];
             bP[o+6]=px+du[0]+dv[0];bP[o+7]=py+du[1]+dv[1];bP[o+8]=pz+du[2]+dv[2];bP[o+9]=px+dv[0];bP[o+10]=py+dv[1];bP[o+11]=pz+dv[2];
-            const mm=c>0?c:-c,sg=c>0?1:-1,r=MATC[mm*3],g=MATC[mm*3+1],bb=MATC[mm*3+2],kq=(d!==1&&(MATF[mm]&F_GROUND))?10:MATK[mm];
+            const mm=c>0?c:-c,sg=c>0?1:-1,r=MATC[mm*3],g=MATC[mm*3+1],bb=MATC[mm*3+2],kq=MATK[mm];
             for(let q=0;q<4;q++){const p=o+q*3;bN[p]=d===0?sg:0;bN[p+1]=d===1?sg:0;bN[p+2]=d===2?sg:0;bC[p]=r;bC[p+1]=g;bC[p+2]=bb;bK[nq*4+q]=kq}
             const vb=nq*4,io=nq*6;
             if(c>0){bI[io]=vb;bI[io+1]=vb+1;bI[io+2]=vb+2;bI[io+3]=vb;bI[io+4]=vb+2;bI[io+5]=vb+3}
@@ -428,16 +455,16 @@ function meshChunk(ci){
 }
 /* sub-vóxeles de 25 cm: los bordes rotos guardan cuáles de sus 8 octantes siguen en pie */
 const SUB=new Map(),SUBC=new Map(),SUBMAX=20000;let shN=true,shS=true;
-function setSub(i,mk){const c=i%GXZ,x=c%GX,z=(c/GX)|0,y=(i/GXZ)|0,ci=chunkOf(x,y,z);let s=SUBC.get(ci);
-  if(mk===255||mk===0){if(SUB.delete(i)&&s)s.delete(i)}else{SUB.set(i,mk);if(!s){s=new Set();SUBC.set(ci,s)}s.add(i)}markDirty(x,y,z)}
+function setSub(i,mk){const ci=i>>>15;let s=SUBC.get(ci);
+  if(mk===255||mk===0){if(SUB.delete(i)&&s)s.delete(i)}else{SUB.set(i,mk);if(!s){s=new Set();SUBC.set(ci,s)}s.add(i)}markDirty(iX(i),iY(i),iZ(i))}
 function subClear(cx,cy,cz,ox,oy,oz){
   for(let q=0;q<7;q++){const ax=cx+(q===1)-(q===2),ay=cy+(q===3)-(q===4),az=cz+(q===5)-(q===6);if(ax<0||ay<0||az<0||ax>=NCX||ay>=NCY||az>=NCZ)continue;
-    const s=SUBC.get(ax+az*NCX+ay*NCX*NCZ);if(!s)continue;
-    for(const i of s){const c=i%GXZ,lx=c%GX-ox,lz=((c/GX)|0)-oz,ly=((i/GXZ)|0)-oy;if(lx<-1||ly<-1||lz<-1||lx>CH||ly>CH||lz>CH)continue;PB[(lx+1)+(lz+1)*PD+(ly+1)*PD*PD]=0}}}
-function subOcc(x,y,z,b){if(y<0)return true;if(x<0||z<0||x>=GX||z>=GZ||y>=GY)return y<L0;const i=x+z*GX+y*GXZ;if(!grid[i])return false;const m=SUB.get(i);return m===undefined||((m>>b)&1)===1}
+    const s=SUBC.get(ax|(az<<5)|(ay<<10));if(!s)continue;
+    for(const i of s){const lx=iX(i)-ox,lz=iZ(i)-oz,ly=iY(i)-oy;if(lx<-1||ly<-1||lz<-1||lx>CH||ly>CH||lz>CH)continue;PB[(lx+1)+(lz+1)*PD+(ly+1)*PD*PD]=0}}}
+function subOcc(x,y,z,b){if(y<0)return true;if(x<0||z<0||x>=GX||z>=GZ||y>=GY)return y<L0;const i=ix(x,y,z);if(!gv(i))return false;const m=SUB.get(i);return m===undefined||((m>>b)&1)===1}
 const SQ=[0,0,0];
 function subMesh(ci,nq){const s=SUBC.get(ci);if(!s)return nq;
-  for(const i of s){const mk=SUB.get(i),m=grid[i];if(!m||!mk)continue;const c=i%GXZ,x=c%GX,z=(c/GX)|0,y=(i/GXZ)|0;
+  for(const i of s){const mk=SUB.get(i),m=gv(i);if(!m||!mk)continue;const x=iX(i),z=iZ(i),y=iY(i);
     const r=MATC[m*3]*.7+.1,g=MATC[m*3+1]*.7+.095,bb=MATC[m*3+2]*.7+.09;
     for(let b=0;b<8;b++){if(!((mk>>b)&1))continue;
       for(let d=0;d<3;d++){const k=(b>>d)&1,nb=b^(1<<d);
@@ -457,83 +484,14 @@ function subMesh(ci,nq){const s=SUBC.get(ci);if(!s)return nq;
           nq++}}}}
   return nq}
 
-/* ================= TIERRA SUBTERRÁNEA (hasta 100 m) ================= */
-const TCH=new Array(NCX*NCZ).fill(null),tdirty=new Uint8Array(NCX*NCZ),tdirtyL=[];
-function markT(x,z){const cx=x>>5,cz=z>>5;for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const X=cx+a,Z=cz+b;if(X<0||Z<0||X>=NCX||Z>=NCZ)continue;
-  if(a&&((x&31)!==(a<0?0:31)))continue;if(b&&((z&31)!==(b<0?0:31)))continue;const t=X+Z*NCX;if(!tdirty[t]){tdirty[t]=1;tdirtyL.push(t)}}}
-const STRAT=[[-2.5,'#6b4f36','#5e4530'],[-14,'#a5703f','#8e5f35'],[-45,'#857f76','#6f6a62'],[-85,'#57534e','#4a4642'],[-999,'#3a3330','#2e2826']].map(([h,a,b])=>[h,lin(a),lin(b)]);
-function stratC(h,o){for(const s of STRAT)if(h>s[0]){const band=(Math.floor(-h*.7)&1),c=band?s[2]:s[1];o[0]=c.r;o[1]=c.g;o[2]=c.b;return}const c=STRAT[4][1];o[0]=c.r;o[1]=c.g;o[2]=c.b}
-const TQ=2560,tP=new Float32Array(TQ*12),tN=new Float32Array(TQ*12),tC_=new Float32Array(TQ*12),tK=new Float32Array(TQ*4),tI=new Uint32Array(TQ*6),tcol=[0,0,0];
-const dAt=(x,z)=>{x=x<0?0:x>=GX?GX-1:x;z=z<0?0:z>=GZ?GZ-1:z;return DEP[x+z*GX]};
-const hv=(X,Z)=>(dAt(X-1,Z-1)+dAt(X,Z-1)+dAt(X-1,Z)+dAt(X,Z))*.25;
-function terrMesh(t){const cx=t%NCX,cz=(t/NCX)|0,x0=cx*CH,z0=cz*CH;let nq=0;
-  const quad=(ax,ay,az,bx,by,bz,cx_,cy,cz_,dx,dy,dz,nx,ny,nz)=>{if(nq>=TQ)return;const o=nq*12,P=[ax,ay,az,bx,by,bz,cx_,cy,cz_,dx,dy,dz];
-    for(let q=0;q<12;q++)tP[o+q]=P[q];for(let q=0;q<4;q++){const p=o+q*3;tN[p]=nx;tN[p+1]=ny;tN[p+2]=nz;tC_[p]=tC_[p+1]=tC_[p+2]=1;tK[nq*4+q]=10}
-    const ux=bx-ax,uy=by-ay,uz=bz-az,vx=cx_-ax,vy=cy-ay,vz=cz_-az,fx=uy*vz-uz*vy,fy=uz*vx-ux*vz,fz=ux*vy-uy*vx,ok=fx*nx+fy*ny+fz*nz>=0,vb=nq*4,io=nq*6;
-    if(ok){tI[io]=vb;tI[io+1]=vb+1;tI[io+2]=vb+2;tI[io+3]=vb;tI[io+4]=vb+2;tI[io+5]=vb+3}else{tI[io]=vb;tI[io+1]=vb+2;tI[io+2]=vb+1;tI[io+3]=vb;tI[io+4]=vb+3;tI[io+5]=vb+2}nq++};
-  for(let z=z0;z<z0+CH;z++)for(let x=x0;x<x0+CH;x++){const c=x+z*GX;if(grid[c])continue;if(nq>=TQ)break;
-    const o=nq*12,cs=[[x,z],[x+1,z],[x+1,z+1],[x,z+1]];
-    for(let q=0;q<4;q++){const X=cs[q][0],Z=cs[q][1],h=hv(X,Z),p=o+q*3;tP[p]=X*S;tP[p+1]=h;tP[p+2]=Z*S;
-      let nx=hv(X-1,Z)-hv(X+1,Z),nz=hv(X,Z-1)-hv(X,Z+1),ny=2*S;const l=Math.hypot(nx,ny,nz);tN[p]=nx/l;tN[p+1]=ny/l;tN[p+2]=nz/l;tC_[p]=tC_[p+1]=tC_[p+2]=1;tK[nq*4+q]=10}
-    const vb=nq*4,io=nq*6;tI[io]=vb;tI[io+1]=vb+3;tI[io+2]=vb+2;tI[io+3]=vb;tI[io+4]=vb+2;tI[io+5]=vb+1;nq++;
-    // pared de tierra entre el borde del hoyo (suelo intacto) y la superficie hundida: sin huecos al cielo
-    const X0=x*S,X1=(x+1)*S,Z0=z*S,Z1=(z+1)*S;
-    if(x>0&&grid[c-1]){const a=hv(x,z),b=hv(x,z+1);if(a<-.01||b<-.01)quad(X0,0,Z0,X0,0,Z1,X0,b,Z1,X0,a,Z0,1,0,0)}
-    if(x<GX-1&&grid[c+1]){const a=hv(x+1,z),b=hv(x+1,z+1);if(a<-.01||b<-.01)quad(X1,0,Z0,X1,0,Z1,X1,b,Z1,X1,a,Z0,-1,0,0)}
-    if(z>0&&grid[c-GX]){const a=hv(x,z),b=hv(x+1,z);if(a<-.01||b<-.01)quad(X0,0,Z0,X1,0,Z0,X1,b,Z0,X0,a,Z0,0,0,1)}
-    if(z<GZ-1&&grid[c+GX]){const a=hv(x,z+1),b=hv(x+1,z+1);if(a<-.01||b<-.01)quad(X0,0,Z1,X1,0,Z1,X1,b,Z1,X0,a,Z1,0,0,-1)}}
-  const old=TCH[t];if(old&&nq&&old.userData.nq===nq){const ga=old.geometry.attributes;ga.position.array.set(tP.subarray(0,nq*12));ga.normal.array.set(tN.subarray(0,nq*12));ga.color.array.set(tC_.subarray(0,nq*12));ga.position.needsUpdate=ga.normal.needsUpdate=ga.color.needsUpdate=true;return}
-  if(old){scene.remove(old);old.geometry.dispose();TCH[t]=null}
-  if(!nq)return;
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(tP.slice(0,nq*12),3));g.setAttribute('normal',new THREE.BufferAttribute(tN.slice(0,nq*12),3));
-  g.setAttribute('color',new THREE.BufferAttribute(tC_.slice(0,nq*12),3));g.setAttribute('mk',new THREE.BufferAttribute(tK.slice(0,nq*4),1));g.setIndex(new THREE.BufferAttribute(tI.slice(0,nq*6),1));
-  g.boundingSphere=new THREE.Sphere(new V3(x0*S+8,-30,z0*S+8),60);const m=new THREE.Mesh(g,chunkMat);m.receiveShadow=true;m.castShadow=false;m.matrixAutoUpdate=false;m.userData.c=new V3(x0*S+8,0,z0*S+8);m.userData.nq=nq;scene.add(m);TCH[t]=m}
-
-// destino de la tierra: el suelo cae con gravedad hacia DEPT, en oleadas desde el centro; las colisiones usan DEP (lo que se ve)
-const DEPT=new Float32Array(GXZ),DACT=new Uint8Array(GXZ),DVEL=new Float32Array(GXZ),DDLY=new Float32Array(GXZ),dActL=[];let curDly=0,wakeL=0;
-function setT(c,v){if(v<DEPT[c]-.01){DEPT[c]=v;if(!DACT[c]){DACT[c]=1;DVEL[c]=0;DDLY[c]=curDly;dActL.push(c)}}}
-const hsh=(x,z)=>(((x*73856093)^(z*19349663))>>>0)%997/997;
-// talud: la tierra no se sostiene en paredes verticales; se derrumba hasta el ángulo que permite st (m por cada 50 cm)
-function relaxDep(x0,x1,z0,z1,st,cx,cz){let lo=0;for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++)lo=Math.min(lo,DEPT[x+z*GX]);const M=Math.ceil(-lo/st)+2;
-  const X0=Math.max(0,x0-M),X1=Math.min(GX-1,x1+M),Z0=Math.max(0,z0-M),Z1=Math.min(GZ-1,z1+M),d2=st*1.414;
-  const sT=(c,x,z,v)=>{if(v<DEPT[c]-.01){curDly=T+.12+Math.hypot(x-cx,z-cz)*S*.03+hsh(x,z)*.3;setT(c,v)}};
-  for(let pass=0;pass<2;pass++){
-    for(let z=Z0;z<=Z1;z++)for(let x=X0;x<=X1;x++){const c=x+z*GX;let v=DEPT[c];
-      if(x>X0)v=Math.min(v,DEPT[c-1]+st);if(z>Z0)v=Math.min(v,DEPT[c-GX]+st);if(x>X0&&z>Z0)v=Math.min(v,DEPT[c-GX-1]+d2);if(x<X1&&z>Z0)v=Math.min(v,DEPT[c-GX+1]+d2);sT(c,x,z,v)}
-    for(let z=Z1;z>=Z0;z--)for(let x=X1;x>=X0;x--){const c=x+z*GX;let v=DEPT[c];
-      if(x<X1)v=Math.min(v,DEPT[c+1]+st);if(z<Z1)v=Math.min(v,DEPT[c+GX]+st);if(x<X1&&z<Z1)v=Math.min(v,DEPT[c+GX+1]+d2);if(x>X0&&z<Z1)v=Math.min(v,DEPT[c+GX-1]+d2);sT(c,x,z,v)}}
-  return[X0,X1,Z0,Z1]}
-// cada frame la tierra cae: arranca con retraso (derrumbe en ola), acelera con la gravedad, suelta polvo y terrones que ruedan hacia el fondo
-function updDep(dt){if(!dActL.length)return;let w=0,fx=0;
-  for(let k=0;k<dActL.length;k++){const c=dActL[k];
-    if(T<DDLY[c]){dActL[w++]=c;continue}
-    if(DVEL[c]===0){DVEL[c]=.4;for(let q=0;q<L0;q++){const i=c+q*GXZ;if(grid[i])removeVoxel(i,(rnd()-.5)*.6,.4,(rnd()-.5)*.6,.05)}rub[c]=0;if(bldCol[c])dirtyB.add(bldCol[c])}
-    const gap=DEP[c]-DEPT[c];if(gap<=.005){DEP[c]=DEPT[c];DACT[c]=0;DVEL[c]=0;continue}
-    DVEL[c]=Math.min(DVEL[c]+16*dt,20);DEP[c]=Math.max(DEPT[c],DEP[c]-DVEL[c]*dt);rub[c]=0;const x=c%GX,z=(c/GX)|0;markT(x,z);
-    if(fx<10&&rnd()<.0025*DVEL[c]){fx++;const wx=(x+.5)*S,wz=(z+.5)*S;stratC(DEP[c],tcol);
-      const gx=x>0&&x<GX-1?DEPT[c+1]-DEPT[c-1]:0,gz=z>0&&z<GZ-1?DEPT[c+GX]-DEPT[c-GX]:0;
-      if(rnd()<.55)part(3,wx,DEP[c]+.4,wz,-gx*1.5+(rnd()-.5),.6+rnd(),-gz*1.5+(rnd()-.5),.7,2.6,2+rnd()*1.5,tcol[0]+.12,tcol[1]+.1,tcol[2]+.08,.6);
-      else if(spawnF<500){spawnF++;debris(wx,DEP[c]+.5,wz,-gx*3+(rnd()-.5),.5+rnd(),-gz*3+(rnd()-.5),tcol[0],tcol[1],tcol[2],.12+rnd()*.24)}}
-    dActL[w++]=c}
-  dActL.length=w;if(T-wakeL>.1){wakeL=T;wakeT=0}}
-// la explosión hunde la tierra en forma de tazón; cada bomba sobre el hoyo lo hace más hondo; los bordes se siguen derrumbando unos segundos
-function carveDepth(x,y,z,Rr,kz=.7){if(Rr<.3)return;if(!PIPES.length)buildPipes();
-  const x0=Math.max(0,Math.floor((x-Rr)*2)),x1=Math.min(GX-1,Math.floor((x+Rr)*2)),z0=Math.max(0,Math.floor((z-Rr)*2)),z1=Math.min(GZ-1,Math.floor((z+Rr)*2));let any=0,ej=0;
-  const ejN=Math.min(80,Rr*Rr*1.5),pe=ejN/(PI*Rr*Rr*4)*1.4;
-  for(let vz=z0;vz<=z1;vz++)for(let vx=x0;vx<=x1;vx++){const wx=(vx+.5)*S,wz=(vz+.5)*S,d2=(wx-x)*(wx-x)+(wz-z)*(wz-z);if(d2>=Rr*Rr)continue;
-    const c=vx+vz*GX,yb=Math.max(DEPMIN,y-Math.sqrt(Rr*Rr-d2)*kz);if(yb>=DEPT[c]-.02)continue;
-    const dl=Math.sqrt(d2)+.4,ux=(wx-x)/dl,uz=(wz-z)/dl;
-    if(DEPT[c]>-.02)for(let k=0;k<L0;k++){const i=c+k*GXZ;if(grid[i])removeVoxel(i,ux*(3+rnd()*5),5+rnd()*6,uz*(3+rnd()*5),.06)}
-    curDly=T+Math.sqrt(d2)/Rr*.08;setT(c,yb);any++;
-    if(ej<ejN&&spawnF<600&&rnd()<pe){ej++;spawnF++;stratC(yb,tcol);const sp=4+rnd()*9,j=.8+rnd()*.4;
-      debris(wx,Math.max(yb,DEP[c])+.4,wz,ux*sp,6+rnd()*10,uz*sp,tcol[0]*j,tcol[1]*j,tcol[2]*j,.1+rnd()*.32)}}
-  if(!any)return;
-  const cx=x*2,cz=z*2,bb=relaxDep(x0,x1,z0,z1,.9,cx,cz),X0=bb[0]*S,X1=(bb[1]+1)*S,Z0=bb[2]*S,Z1=(bb[3]+1)*S;
-  later(1.1+rnd()*.5,()=>{relaxDep(x0,x1,z0,z1,.78,cx,cz);pipeCheck(X0-4,X1+4,Z0-4,Z1+4)});
-  later(2.6+rnd(),()=>{relaxDep(x0,x1,z0,z1,.7,cx,cz);pipeCheck(X0-6,X1+6,Z0-6,Z1+6)});
-  pipeCheck(X0,X1,Z0,Z1);for(const p of PSLOT)if(p)p.dirty=1;
-  wakeT=0;shN=true;
-  const sm=Rr<1;for(let k=0;k<(sm?1:Math.min(26,4+any/14));k++){const a=rnd()*PI*2,r=rnd()*Rr;part(3,x+Math.cos(a)*r,y+rnd()*Rr*.4,z+Math.sin(a)*r,Math.cos(a)*(sm?.5:3),sm?.8:2+rnd()*4,Math.sin(a)*(sm?.5:3),sm?.3:1.2,sm?1.1:4+Rr*.5,sm?1:2.5+rnd()*2.5,.5,.4,.3,sm?.55:.75)}}
+/* ================= SUBSUELO EN VÓXELES ================= */
+// la tierra se sostiene si tiene de dónde agarrarse: un bloque sin nada debajo se queda si al menos 2 de sus 4 vecinos
+// de los lados son firmes (techo de túnel, borde de cráter). La grava (suelta) cae siempre.
+function held(x,y,z){let n=0;const f=(a,b)=>{const m=vget(a,y,b);if(m&&!(MATF[m]&F_LOOSE))n++};f(x-1,z);f(x+1,z);f(x,z-1);f(x,z+1);return n>=2}
+// el petróleo arde: cada tanto una bolsa rota estalla y deja fuego (con pausa para que no sea una cadena infinita)
+let oilT=0;
+function oilHit(x,y,z){if(T<oilT||rnd()>.06)return;oilT=T+.35;const wx=(x+.5)*S,wy=(y+.5)*S,wz=(z+.5)*S;
+  later(.1+rnd()*.25,()=>{explode(wx,wy,wz,2.6+rnd()*1.6,{pw:1.4,dmg:45});addFire(wx,colTop(wx,wz,wy+1),wz,10+rnd()*8,1.2)})}
 // lo que estaba apoyado en el suelo y se quedó sin suelo se cae: palmas, postes y carros
 let propT=0;
 function propCheck(){let wd=false;
@@ -542,7 +500,7 @@ function propCheck(){let wd=false;
   for(const c of cars)if(c.alive&&!c.boom&&colTop(c.x,c.z,GH+.3)<GH-.7)c.boom=T+.15+rnd()*.4}
 
 /* ================= TUBERÍAS Y AGUA ================= */
-const PIPEY=-2.4,PIPES=[],LEAKS=[],PSLOT=new Array(8).fill(null),WID=new Uint8Array(GXZ);
+const PIPEY=GH-2.4,PIPES=[],LEAKS=[],PSLOT=new Array(8).fill(null),WID=new Uint8Array(GXZ);
 const pipeM=new THREE.InstancedMesh(new THREE.CylinderGeometry(.38,.38,3.02,10).rotateZ(PI/2),new THREE.MeshLambertMaterial({color:lin('#7b8a96')}),1400);
 pipeM.count=0;pipeM.frustumCulled=false;pipeM.receiveShadow=true;scene.add(pipeM);
 // tubo principal bajo el centro de cada calle, en tramos de 3 m
@@ -551,38 +509,40 @@ function buildPipes(){PIPES.length=0;let n=0;
     for(let t=1.5;t<WM-1.5&&n<1398;t+=3){for(const dirX of[1,0]){const x=dirX?t:m,z=dirX?m:t;
       dm.position.set(x,PIPEY,z);dm.rotation.set(0,dirX?0:PI/2,0);dm.scale.set(1,1,1);dm.updateMatrix();pipeM.setMatrixAt(n,dm.matrix);PIPES.push({x,z,dx:dirX,i:n,alive:1});n++}}}
   pipeM.count=n;pipeM.instanceMatrix.needsUpdate=true}
-function pipeCheck(X0,X1,Z0,Z1){
+function pipeCheck(X0,X1,Z0,Z1){if(!PIPES.length)buildPipes();const py=Math.floor(PIPEY*2);
   for(const p of PIPES){if(!p.alive||p.x<X0-2||p.x>X1+2||p.z<Z0-2||p.z>Z1+2)continue;
-    let cut=false;for(const o of[-1.2,0,1.2]){const px=p.x+(p.dx?o:0),pz=p.z+(p.dx?0:o),vx=Math.floor(px*2),vz=Math.floor(pz*2);if(vx>=0&&vz>=0&&vx<GX&&vz<GZ&&DEPT[vx+vz*GX]<PIPEY+.3){cut=true;break}}
+    let cut=false;for(const o of[-1.2,0,1.2]){const px=p.x+(p.dx?o:0),pz=p.z+(p.dx?0:o),vx=Math.floor(px*2),vz=Math.floor(pz*2);if(vx>=0&&vz>=0&&vx<GX&&vz<GZ&&!vget(vx,py,vz)){cut=true;break}}
     if(!cut)continue;p.alive=0;pipeM.setMatrixAt(p.i,ZERO);pipeM.instanceMatrix.needsUpdate=true;
-    for(const s of[-1,1])LEAKS.push({x:p.x+(p.dx?s*1.5:0),z:p.z+(p.dx?0:s*1.5),fx:p.dx?-s:0,fz:p.dx?0:-s,end:T+14+rnd()*8,acc:0});
-    if(LEAKS.length>16)LEAKS.splice(0,LEAKS.length-16);
+    for(const s of[-1,1])LEAKS.push({x:p.x+(p.dx?s*1.5:0),z:p.z+(p.dx?0:s*1.5),fx:p.dx?-s:0,fz:p.dx?0:-s,end:T+5+rnd()*4,acc:0});
+    if(LEAKS.length>6)LEAKS.splice(0,LEAKS.length-6);
     poolAdd(p.x,p.z);snd('thud',3,dist3(p.x,PIPEY,p.z))}}
 const waterMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,uniforms:{t:{value:0},fogC:{value:new THREE.Color(HOR)},fogN:{value:80},fogF:{value:250}},
   vertexShader:'varying vec3 vW;varying float vD;void main(){vec4 w=modelMatrix*vec4(position,1.0);vW=w.xyz;vec4 mv=viewMatrix*w;vD=-mv.z;gl_Position=projectionMatrix*mv;}',
   fragmentShader:'uniform float t;uniform vec3 fogC;uniform float fogN;uniform float fogF;varying vec3 vW;varying float vD;void main(){float r=sin(vW.x*1.7+t*2.1)*sin(vW.z*1.3-t*1.7)+sin((vW.x+vW.z)*2.9+t*3.3)*.5;vec3 c=mix(vec3(.13,.17,.12),vec3(.3,.36,.28),.5+.2*r);float sp=pow(max(0.0,r),8.0);c+=vec3(.6)*sp*.12;c=mix(c,fogC,smoothstep(fogN,fogF,vD));gl_FragColor=vec4(c,.82);}'});
 // cada tubo roto suelta un volumen limitado de agua; el agua llena el hoyo desde el fondo (no se riega por la ciudad)
-function poolAdd(x,z){for(const p of PSLOT)if(p&&Math.hypot(p.x-x,p.z-z)<30){p.Vt=Math.min(420,p.Vt+55);return}
+function poolAdd(x,z){for(const p of PSLOT)if(p&&Math.hypot(p.x-x,p.z-z)<30){p.Vt=Math.min(120,p.Vt+18);return}
   let s=PSLOT.indexOf(null);if(s<0){s=0;let mn=1e9;for(let k=0;k<PSLOT.length;k++)if(PSLOT[k].t0<mn){mn=PSLOT[k].t0;s=k}poolDel(s)}
-  PSLOT[s]={s,x,z,V:0,Vt:55,lvl:-999,cells:null,m:null,dirty:1,nt:0,t0:T}}
+  PSLOT[s]={s,x,z,V:0,Vt:18,lvl:-999,cells:null,m:null,dirty:1,nt:0,t0:T}}
 function poolDel(s){const p=PSLOT[s];if(!p)return;if(p.cells)for(const c of p.cells)if(WID[c]===s+1)WID[c]=0;if(p.m){scene.remove(p.m);p.m.geometry.dispose()}PSLOT[s]=null}
-const HQ=new Int32Array(1<<16),HV=new Float32Array(1<<16),VIS=new Uint32Array(GXZ);let visG=0;
+const HQ=new Int32Array(1<<16),HV=new Float32Array(1<<16),VIS=new Uint32Array(GXZ),FH=new Float32Array(GXZ);let visG=0;
+// fondo del hoyo en una columna abierta al cielo (1e9 si la calle sigue entera); los túneles tapados no se inundan
+function holeF(c){const x=c%GX,z=(c/GX)|0;if(vget(x,L0-1,z))return 1e9;let y=L0-2;for(const y0=Math.max(0,L0-70);y>=y0;y--)if(vget(x,y,z))break;return(y+1)*S}
 function poolSolve(p){const vx=Math.floor(p.x*2),vz=Math.floor(p.z*2);let sd=-1,lo=1e9;
-  for(let a=-16;a<=16;a++)for(let b=-16;b<=16;b++){const X=vx+a,Z=vz+b;if(X<0||Z<0||X>=GX||Z>=GZ)continue;const c=X+Z*GX;if(grid[c])continue;if(DEP[c]<lo){lo=DEP[c];sd=c}}
-  if(p.cells)for(const c of p.cells)if(WID[c]===p.s+1)WID[c]=0;p.cells=null;const CAP=-.35;
+  for(let a=-16;a<=16;a++)for(let b=-16;b<=16;b++){const X=vx+a,Z=vz+b;if(X<0||Z<0||X>=GX||Z>=GZ)continue;const c=X+Z*GX,h=holeF(c);if(h<lo){lo=h;sd=c}}
+  if(p.cells)for(const c of p.cells)if(WID[c]===p.s+1)WID[c]=0;p.cells=null;const CAP=GH-.35;
   if(sd<0||lo>CAP-.05||p.V<=0){p.lvl=-999;poolMesh(p,null);return}
   visG++;let hn=0;
   const push=(c,v)=>{if(hn>=HQ.length)return;let i=hn++;while(i>0){const pa=(i-1)>>1;if(HV[pa]<=v)break;HQ[i]=HQ[pa];HV[i]=HV[pa];i=pa}HQ[i]=c;HV[i]=v};
   const pop=()=>{const c=HQ[0],lc=HQ[--hn],lv=HV[hn];let i=0;for(;;){let l=i*2+1;if(l>=hn)break;if(l+1<hn&&HV[l+1]<HV[l])l++;if(HV[l]>=lv)break;HQ[i]=HQ[l];HV[i]=HV[l];i=l}HQ[i]=lc;HV[i]=lv;return c};
-  const nb=n=>{if(VIS[n]===visG||grid[n])return;VIS[n]=visG;push(n,DEP[n])};
-  VIS[sd]=visG;push(sd,DEP[sd]);let lvl=lo,A=0,Vr=p.V;const cells=[];
+  const nb=n=>{if(VIS[n]===visG)return;VIS[n]=visG;const h=holeF(n);if(h>1e8)return;FH[n]=h;push(n,h)};
+  VIS[sd]=visG;FH[sd]=lo;push(sd,lo);let lvl=lo,A=0,Vr=p.V;const cells=[];
   while(hn){const top=HV[0];
     if(top>lvl&&A>0){const need=(top-lvl)*A*.25;if(need>=Vr){lvl+=Vr/(A*.25);Vr=0;break}Vr-=need;lvl=top}
     if(lvl>=CAP){lvl=CAP;break}
-    const c=pop();cells.push(c);A++;if(A>30000)break;const x=c%GX,z=(c/GX)|0;
+    const c=pop();cells.push(c);A++;if(A>12000)break;const x=c%GX,z=(c/GX)|0;
     if(x>0)nb(c-1);if(x<GX-1)nb(c+1);if(z>0)nb(c-GX);if(z<GZ-1)nb(c+GX)}
   if(Vr>0&&A>0)lvl=Math.min(CAP,lvl+Vr/(A*.25));
-  const fl=[];for(const c of cells)if(DEP[c]<lvl-.02){fl.push(c);WID[c]=p.s+1}
+  const fl=[];for(const c of cells)if(FH[c]<lvl-.02){fl.push(c);WID[c]=p.s+1}
   p.lvl=lvl;p.cells=fl;poolMesh(p,fl)}
 function poolMesh(p,cells){if(p.m){scene.remove(p.m);p.m.geometry.dispose();p.m=null}if(!cells||!cells.length)return;const n=cells.length,e=0,w=S;
   const P_=new Float32Array(n*12),I_=new Uint32Array(n*6);
@@ -615,10 +575,10 @@ const cloudTex=(()=>{const cv=document.createElement('canvas');cv.width=cv.heigh
   return new THREE.CanvasTexture(cv)})();
 const CLOUDS=[];{const cm=new THREE.MeshBasicMaterial({color:0xffffff,alphaMap:cloudTex,transparent:true,depthWrite:false,fog:false,opacity:.9});
   for(let i=0;i<14;i++){const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1).rotateX(PI/2),cm);const w=120+rnd()*140;m.scale.set(w,1,w*(.45+rnd()*.3));
-    m.position.set(-150+rnd()*(WM+300),170+rnd()*60,-150+rnd()*(WM+300));m.renderOrder=-1;scene.add(m);CLOUDS.push(m)}}
+    m.position.set(-150+rnd()*(WM+300),GH+170+rnd()*60,-150+rnd()*(WM+300));m.renderOrder=-1;scene.add(m);CLOUDS.push(m)}}
 const BN=16,birdP=new Float32Array(BN*12),birdG=new THREE.BufferGeometry();birdG.setAttribute('position',new THREE.BufferAttribute(birdP,3));
 const birdM=new THREE.LineSegments(birdG,new THREE.LineBasicMaterial({color:lin('#202020')}));birdM.frustumCulled=false;scene.add(birdM);
-const BIRDS=[];for(let i=0;i<BN;i++)BIRDS.push({a:rnd()*PI*2,r:14+rnd()*16,y:34+rnd()*12,ph:rnd()*6,sp:(.22+rnd()*.12)*(i%5?1:-1)});
+const BIRDS=[];for(let i=0;i<BN;i++)BIRDS.push({a:rnd()*PI*2,r:14+rnd()*16,y:GH+34+rnd()*12,ph:rnd()*6,sp:(.22+rnd()*.12)*(i%5?1:-1)});
 const FLOCK={x:WM*.45,z:WM*.45,tx:WM*.5,tz:WM*.5,nt:0,fear:0};
 let UW=false,fogS=null;const uwD=document.createElement('div');uwD.style.cssText='position:absolute;inset:0;background:rgba(18,80,95,.38);pointer-events:none';uwD.hidden=true;R.domElement.after(uwD);
 function updAmb(dt){uT.value=T;
@@ -654,9 +614,10 @@ function updTraffic(dt){let su=false,pu=false;
 // en un teléfono lento así no se pasa del cuadro. Si lleva 3 cuadros sin avanzar, hace uno igual para no atrasarse.
 let mcT=1,mcW=0;
 function remesh(budget){const t0=performance.now();let tn=0,n=0;const fit=()=>{const e=performance.now()-t0;return e+mcT*.7<budget||(n===0&&mcW>=3)};
-  while(tdirtyL.length&&tn++<5&&fit()){const t=tdirtyL.pop();tdirty[t]=0;const a=performance.now();terrMesh(t);mcT+=(performance.now()-a-mcT)*.2;n++}
-  while(dHead2<dirtyL.length&&fit()){const c=dirtyL[dHead2++];cdirty[c]=0;const a=performance.now();meshChunk(c);mcT+=(performance.now()-a-mcT)*.2;n++}
-  mcW=n||(dHead2>=dirtyL.length&&!tdirtyL.length)?0:mcW+1;if(dHead2>=dirtyL.length){dirtyL.length=0;dHead2=0}}
+
+  while(dirtyP.length&&fit()){const c=dirtyP.shift();cdirty[c]=0;const a=performance.now();meshChunk(c);mcT+=(performance.now()-a-mcT)*.2;n++}
+  while(dHead2<dirtyL.length&&fit()){const c=dirtyL[dHead2++];if(cdirty[c]===2)continue;cdirty[c]=0;const a=performance.now();meshChunk(c);mcT+=(performance.now()-a-mcT)*.2;n++}
+  mcW=n||(dHead2>=dirtyL.length&&!dirtyP.length)?0:mcW+1;if(dHead2>=dirtyL.length){dirtyL.length=0;dHead2=0}}
 
 /* ================= TRAZADO INSPIRADO EN BARINAS ================= */
 const SWD=[10,10,10,16,10,10,10],BL=35,ST=[],BK=[];
@@ -681,7 +642,7 @@ function ground(){
     if(tx===1||tz===1){top=ASPH;sub=GRAVEL;if(tx===1&&tz===2)top=streetTop(AX_K[vx],AX_L[vx],AX_L[vz],BL);else if(tz===1&&tx===2)top=streetTop(AX_K[vz],AX_L[vz],AX_L[vx],BL)}
     else if(tx===2&&tz===2){const lx=AX_L[vx],lz=AX_L[vz];top=(lx<2.5||lz<2.5||lx>BL-2.5||lz>BL-2.5)?(((vx>>1)+(vz>>1))%2?WALK:WALK2):GRASS}
     else top=GRASS;
-    put(vx,0,vz,DIRT);put(vx,1,vz,sub);put(vx,2,vz,top);
+    put(vx,L0-3,vz,DIRT);put(vx,L0-2,vz,sub);put(vx,L0-1,vz,top);
   }
 }
 function newB(x0,z0,x1,z1){const id=BLD.length;BLD.push({x0,z0,x1,z1,y1:0,g0:0});for(let z=z0;z<z1;z++)for(let x=x0;x<x1;x++)if(x>=0&&z>=0&&x<GX&&z<GZ&&!bldCol[x+z*GX])bldCol[x+z*GX]=id;CUR=id;return id}
@@ -869,7 +830,7 @@ function resBlock(ix0,iz0,ix1,iz1,skipN,skipW){
       else if(front<2)house(p,front===0?fixed:fixed-dp,w,dp,front,fl(),rf());else house(front===2?fixed:fixed-dp,p,w,dp,front,fl(),rf());p+=w}};
   if(!skipN)row(ix0,ix1,iz0,0);row(ix0,ix1,iz1,1);if(!skipW)row(iz0+dp,iz1-dp,ix0,2);row(skipN?((iz0+iz1)>>1):iz0+dp,iz1-dp,ix1,3);
   for(let k=0;k<3;k++)trees.push({x:(ix0+dp+rnd()*(ix1-ix0-2*dp))*S,z:(iz0+dp+rnd()*(iz1-iz0-2*dp))*S,t:1,s:.8+rnd()*.5});
-  if(!skipN)for(let z=iz0+dp;z<iz1-dp;z++)for(let x=ix0+dp;x<ix1-dp;x++)put(x,2,z,((x>>3)+(z>>3))%3?GRASS:PATIO);
+  if(!skipN)for(let z=iz0+dp;z<iz1-dp;z++)for(let x=ix0+dp;x<ix1-dp;x++)put(x,L0-1,z,((x>>3)+(z>>3))%3?GRASS:PATIO);
   if(!skipN&&ix1-ix0-2*dp>14&&iz1-iz0-2*dp>14){domino(((ix0+ix1)>>1)-2,((iz0+iz1)>>1)-2);if(rnd()<.6)domino(ix0+dp+3,iz0+dp+3)}
 }
 function genBlocks(){
@@ -879,7 +840,7 @@ function genBlocks(){
     if(t==='plaza'){
       const cx=(ix0+ix1)>>1,cz=(iz0+iz1)>>1;
       for(let z=iz0-5;z<iz1+5;z++)for(let x=ix0-5;x<ix1+5;x++){const lx=x-cx,lz=z-cz,path=Math.abs(lx-lz)<3||Math.abs(lx+lz)<3||Math.abs(lx)<3||Math.abs(lz)<3||Math.abs(lx)>27||Math.abs(lz)>27||lx*lx+lz*lz<120;
-        put(x,2,z,path?(((x>>1)+(z>>1))%2?PLAZA:PLAZA2):GRASS2)}
+        put(x,L0-1,z,path?(((x>>1)+(z>>1))%2?PLAZA:PLAZA2):GRASS2)}
       estatua(cx,cz);
       for(let a=0;a<PI*2-.01;a+=PI/8)trees.push({x:(cx+Math.cos(a)*25)*S,z:(cz+Math.sin(a)*25)*S,t:0,s:.9+rnd()*.3});
       for(const [qx,qz] of[[1,1],[1,-1],[-1,1],[-1,-1]])for(let n=0;n<2;n++)trees.push({x:(cx+qx*(11+rnd()*8))*S,z:(cz+qz*(11+rnd()*8))*S,t:1,s:.8+rnd()*.3});
@@ -889,16 +850,16 @@ function genBlocks(){
       for(const [x0,fr] of[[ix0,2],[ix1-14,3]]){let p=iz0;while(iz1-p>=12){const ww=Math.min(12+(rnd()*5|0),iz1-p);house(x0,p,ww,14,fr,1,'teja');p+=ww}}
       continue}
     if(t==='parque'){
-      for(let z=iz0;z<iz1;z++)for(let x=ix0;x<ix1;x++)put(x,2,z,GRASS);
+      for(let z=iz0;z<iz1;z++)for(let x=ix0;x<ix1;x++)put(x,L0-1,z,GRASS);
       const cx=(ix0+ix1)>>1,cz=(iz0+iz1)>>1;
-      for(let z=cz-8;z<cz+8;z++)for(let x=cx-15;x<cx+15;x++)put(x,2,z,(x===cx-15||x===cx+14||z===cz-8||z===cz+7||x===cx)?LINEW:COURT);
+      for(let z=cz-8;z<cz+8;z++)for(let x=cx-15;x<cx+15;x++)put(x,L0-1,z,(x===cx-15||x===cx+14||z===cz-8||z===cz+7||x===cx)?LINEW:COURT);
       for(const hx of[cx-14,cx+13]){newB(hx,cz,hx+1,cz+1);for(let y=L0;y<L0+7;y++)put(hx,y,cz,REJA);CUR=0}
       kiosk(cx-3,iz0+5);for(const bx of[cx-12,cx+8])bench(bx,cz+11,true);for(const bx of[cx-12,cx+8])bench(bx,cz-12,true);bin(cx-17,cz+11);bin(cx+16,cz-12);
       for(let n=0;n<16;n++){const x=ix0+4+rnd()*(ix1-ix0-8),z=iz0+4+rnd()*(iz1-iz0-8);if(Math.abs(z-cz)<13&&Math.abs(x-cx)<19)continue;if(z<iz0+14&&Math.abs(x-cx)<7)continue;trees.push({x:x*S,z:z*S,t:1,s:1+rnd()*.6})}
       continue}
     if(t==='bomba'){
       const gz1=(iz0+iz1)>>1;
-      for(let z=iz0;z<gz1;z++)for(let x=ix0;x<ix1;x++)put(x,2,z,((x>>2)+(z>>2))%2?CONC:WALK);
+      for(let z=iz0;z<gz1;z++)for(let x=ix0;x<ix1;x++)put(x,L0-1,z,((x>>2)+(z>>2))%2?CONC:WALK);
       const c0=ix0+8,c1=ix0+36,z0=iz0+6,z1=iz0+22;newB(c0-1,z0-1,c1+2,z1+2);
       for(const [x,z] of[[c0,z0],[c1,z0],[c0,z1],[c1,z1]])for(let y=L0;y<L0+10;y++)put(x,y,z,CONC2);
       for(let z=z0-1;z<=z1+1;z++)for(let x=c0-1;x<=c1+1;x++){put(x,L0+10,z,CANOPY);if(x===c0-1||x===c1+1||z===z0-1||z===z1+1)put(x,L0+11,z,RED)}
@@ -925,7 +886,7 @@ function genBlocks(){
     cars.push({x,z,rot:(vert?0:PI/2)+(rnd()<.5?PI:0),alive:1,hp:6,boom:0,t:rnd()<.3?1:0,c:pick(['#f2f2f2','#b8bcc2','#222326','#9e1b1b','#1f3f7a','#cbb994','#2f5d3a','#e6e6e6','#7a7d82'])})}
 }
 let totalV=1,aliveV=0;
-function countAlive(){let n=0;for(let i=L0*GXZ;i<NV;i++){const m=grid[i];if(m&&!(MATF[m]&F_LOOSE))n++}return n}
+function countAlive(){let n=0;for(let ci=0;ci<NCH;ci++){const c=CK[ci],y0=(ci>>10)<<5;if(!c||y0+31<L0)continue;for(let l=0;l<32768;l++){const m=c[l];if(m&&!(MATF[m]&F_LOOSE)&&y0+(l>>10)>=L0)n++}}return n}
 
 /* ================= INSTANCIAS: palmas, mangos, carros, postes y cables ================= */
 const dm=new THREE.Object3D();dm.rotation.order='YXZ';
@@ -1005,7 +966,7 @@ function updDebris(dt0){const cpx=camera.position.x,cpz=camera.position.z;
       if(Math.abs(vy)<1.5&&vx*vx+vz*vz<2){vx=vy=vz=0;DST[k]=2;
         const vx_=Math.floor(nx*2),vz_=Math.floor(nz*2);
         if(vx_>=0&&vz_>=0&&vx_<GX&&vz_<GZ){const c=vx_+vz_*GX;DPR[k]=rub[c];DB[k]=ny-hs;if(rub[c]===0)rubB[c]=ny-hs;rub[c]=rub[c]===0?ny+hs*.7:Math.max(rub[c],ny+hs*.7);DRC[k]=c}}}
-    if(nx<-40||nx>WM+40||nz<-40||nz>WM+40||ny<DEPMIN-5){DST[k]=0;debM.setMatrixAt(k,ZERO);debMv(k);continue}
+    if(nx<-40||nx>WM+40||nz<-40||nz>WM+40||ny<-5){DST[k]=0;debM.setMatrixAt(k,ZERO);debMv(k);continue}
     DP[o]=nx;DP[o+1]=ny;DP[o+2]=nz;DV[o]=vx;DV[o+1]=vy;DV[o+2]=vz;
     if(DST[k]===1){DR[o]+=DA[o]*dt;DR[o+1]+=DA[o+1]*dt;DR[o+2]+=DA[o+2]*dt}
     {// matriz directa (giro XYZ + escala + posición) sin pasar por Object3D
@@ -1075,13 +1036,14 @@ function updFires(dt){for(let i=FIRES.length-1;i>=0;i--){const f=FIRES[i];if(T>f
 const dmgMap=new Map(),dirtyB=new Set(),Q=[];let qh=0,shake=0;
 const enq=(i,vx,vy,vz,ch)=>{Q.push(i,vx,vy,vz,ch)};
 function removeVoxel(i,vx,vy,vz,ch,force){
-  const m=grid[i];if(!m)return false;const y=(i/GXZ)|0;
-  grid[i]=0;const c=i%GXZ,x=c%GX,z=(c/GX)|0,ci=chunkOf(x,y,z);ccnt[ci]--;markDirty(x,y,z);if(y===0)markT(x,z);if(dmgMap.size)dmgMap.delete(i);
+  const m=gv(i);if(!m||m===BEDROCK)return false;const y=iY(i),x=iX(i),z=iZ(i),c=x+z*GX,ci=i>>>15;
+  setV(i,0);markDirty(x,y,z);if(dmgMap.size)dmgMap.delete(i);
   if(SUB.size&&SUB.delete(i)){const s=SUBC.get(ci);if(s)s.delete(i)}
   // lo que descansaba encima ya no tiene apoyo: escombros y tierra suelta caen
   if(rub[c]>0&&rub[c]>y*S-.05){rub[c]=0;wakeT=0}
-  if(y+1<GY){const a=i+GXZ,ma=grid[a];if(ma&&((MATF[ma]&F_LOOSE)||(y+1<L0&&(MATF[ma]&F_GROUND))||(y+1>=L0&&!bldCol[c]&&!(MATF[ma]&F_GROUND))))enq(a,vx*.3,0,vz*.3,.4)}
-  const f=MATF[m];if(y>=L0&&!(f&F_LOOSE))aliveV--;
+  if(y+1<GY){const a=ix(x,y+1,z),ma=gv(a);if(ma){const fa=MATF[ma];
+    if((fa&F_LOOSE)||(y+1>=L0&&!bldCol[c]&&!(fa&F_GROUND))||(y+1<L0&&(fa&F_GROUND)&&!held(x,y+1,z)))enq(a,vx*.3,0,vz*.3,.4)}}
+  const f=MATF[m];if(y>=L0&&!(f&F_LOOSE))aliveV--;if(f&F_OIL)oilHit(x,y,z);
   const id=bldCol[c];if(id&&y>=L0)dirtyB.add(id);
   if(f&F_FUEL)fuelHit(x*S,y*S,z*S);
   if(!force&&spawnF>420)ch*=.15;
@@ -1093,8 +1055,8 @@ function removeVoxel(i,vx,vy,vz,ch,force){
   else if(rnd()<.12)part(3,(x+.5)*S,(y+.5)*S,(z+.5)*S,vx*.1,.5,vz*.1,.5,2.2,2.5+rnd()*2,MATC[m*3]*.5+.38,MATC[m*3+1]*.5+.36,MATC[m*3+2]*.5+.33,.55);
   return true;
 }
-function dmgV(i,d,vx,vy,vz){const m=grid[i];if(!m)return;const h=(dmgMap.get(i)??MATHP[m])-d;if(h<=0)removeVoxel(i,vx,vy,vz,.6);else dmgMap.set(i,h)}
-function dmgW(x,y,z,d){const vx=Math.floor(x*2),vy=Math.floor(y*2),vz=Math.floor(z*2);if(vx<0||vz<0||vx>=GX||vz>=GZ||vy<0||vy>=GY)return;dmgV(vx+vz*GX+vy*GXZ,d,0,0,0)}
+function dmgV(i,d,vx,vy,vz){const m=gv(i);if(!m)return;const h=(dmgMap.get(i)??MATHP[m])-d;if(h<=0)removeVoxel(i,vx,vy,vz,.6);else dmgMap.set(i,h)}
+function dmgW(x,y,z,d){const vx=Math.floor(x*2),vy=Math.floor(y*2),vz=Math.floor(z*2);if(vx<0||vz<0||vx>=GX||vz>=GZ||vy<0||vy>=GY)return;dmgV(ix(vx,vy,vz),d,0,0,0)}
 function processQ(){const left=(Q.length-qh)/5,lim=left>20000?3000:left>4000?1800:900;let n=0;
   while(qh<Q.length&&n<lim){removeVoxel(Q[qh],Q[qh+1],Q[qh+2],Q[qh+3],Q[qh+4]);qh+=5;n++}if(qh>=Q.length){Q.length=0;qh=0}}
 function fuelHit(x,y,z){for(const e of EXP)if(!e.done&&Math.hypot(e.x-x,e.z-z)<3){e.done=1;later(.15+rnd()*.3,()=>{explode(e.x,e.y,e.z,8,{pw:2.2,dmg:90});addFire(e.x,GH,e.z,25,2.5);toast('¡Explotó la bomba de gasolina!')})}}
@@ -1102,23 +1064,24 @@ function fuelHit(x,y,z){for(const e of EXP)if(!e.done&&Math.hypot(e.x-x,e.z-z)<3
 const BQ=new Int32Array(700000),FALL=new Int32Array(700000);
 function checkB(id){
   const b=BLD[id];if(!b)return;let n=0,seeds=0;
-  for(let z=b.z0;z<b.z1;z++)for(let x=b.x0;x<b.x1;x++){if(bldCol[x+z*GX]!==id)continue;const i=x+z*GX+L0*GXZ,m=grid[i];if(m&&!(MATF[m]&(F_LOOSE|F_FURN))&&grid[i-GXZ]){BQ[n++]=i;seeds++}}
+  for(let z=b.z0;z<b.z1;z++)for(let x=b.x0;x<b.x1;x++){if(bldCol[x+z*GX]!==id)continue;const i=ix(x,L0,z),m=gv(i);if(m&&!(MATF[m]&(F_LOOSE|F_FURN))&&vget(x,L0-1,z)){BQ[n++]=i;seeds++}}
   if(seeds<b.g0*(.5+Math.min(.2,(b.y1-L0)/240)))n=0;
   // apoyo: subir o bajar no cuesta; cada vóxel en horizontal suma 1. Más de 12 m sin columna debajo: se cae
   const bw=b.x1-b.x0,bd=b.z1-b.z0,bh=b.y1-L0+1,SP=new Uint8Array(bw*bd*bh).fill(255),MAXS=24,QN=BQ.length;
-  const li=i=>{const c=i%GXZ;return(c%GX-b.x0)+(((c/GX)|0)-b.z0)*bw+(((i/GXZ)|0)-L0)*bw*bd};
+  const li=i=>(iX(i)-b.x0)+(iZ(i)-b.z0)*bw+(iY(i)-L0)*bw*bd;
   for(let k=0;k<n;k++)SP[li(BQ[k])]=0;
   let qh_=0,qt=n%QN;
   if(!n)qt=0;
-  while(qh_!==qt){const i=BQ[qh_];qh_=(qh_+1)%QN;const s=SP[li(i)];
-    for(let q=0;q<6;q++){const j=q===0?i+1:q===1?i-1:q===2?i+GX:q===3?i-GX:q===4?i+GXZ:i-GXZ;if(j<L0*GXZ||j>=NV)continue;const m=grid[j];if(!m||(MATF[m]&F_LOOSE))continue;if(bldCol[j%GXZ]!==id)continue;
-      const jy=(j/GXZ)|0;if(jy>b.y1)continue;const ns=s+(q<4?1:0);if(ns>MAXS)continue;const lj=li(j);if(ns>=SP[lj])continue;SP[lj]=ns;
+  while(qh_!==qt){const i=BQ[qh_];qh_=(qh_+1)%QN;const s=SP[li(i)],X=iX(i),Y=iY(i),Z=iZ(i);
+    for(let q=0;q<6;q++){const jx=X+(q===0)-(q===1),jz=Z+(q===2)-(q===3),jy=Y+(q===4)-(q===5);if(jy<L0||jy>=GY||jx<0||jz<0||jx>=GX||jz>=GZ)continue;
+      if(bldCol[jx+jz*GX]!==id)continue;const j=ix(jx,jy,jz),m=gv(j);if(!m||(MATF[m]&F_LOOSE))continue;
+      if(jy>b.y1)continue;const ns=s+(q<4?1:0);if(ns>MAXS)continue;const lj=li(j);if(ns>=SP[lj])continue;SP[lj]=ns;
       if(q<4){BQ[qt]=j;qt=(qt+1)%QN}else{qh_=(qh_-1+QN)%QN;BQ[qh_]=j}}}
   let cnt=0;
-  for(let y=L0;y<=b.y1;y++)for(let z=b.z0;z<b.z1;z++)for(let x=b.x0;x<b.x1;x++){const c=x+z*GX;if(bldCol[c]!==id)continue;const i=c+y*GXZ,m=grid[i];if(m&&!(MATF[m]&F_LOOSE)&&SP[li(i)]===255)FALL[cnt++]=i}
+  for(let y=L0;y<=b.y1;y++)for(let z=b.z0;z<b.z1;z++)for(let x=b.x0;x<b.x1;x++){const c=x+z*GX;if(bldCol[c]!==id)continue;const i=ix(x,y,z),m=gv(i);if(m&&!(MATF[m]&F_LOOSE)&&SP[li(i)]===255)FALL[cnt++]=i}
   if(!cnt)return;
   const ch=Math.min(1,750/cnt);let sx=0,sy=0,sz=0;
-  for(let k=0;k<cnt;k++){const i=FALL[k],c=i%GXZ,x=c%GX,z=(c/GX)|0,y=(i/GXZ)|0;sx+=x;sy+=y;sz+=z;removeVoxel(i,(rnd()-.5)*.8,-.3-rnd()*.6,(rnd()-.5)*.8,ch,true)}
+  for(let k=0;k<cnt;k++){const i=FALL[k],x=iX(i),z=iZ(i),y=iY(i);sx+=x;sy+=y;sz+=z;removeVoxel(i,(rnd()-.5)*.8,-.3-rnd()*.6,(rnd()-.5)*.8,ch,true)}
   sx=sx/cnt*S;sy=sy/cnt*S;sz=sz/cnt*S;const d=dist3(sx,sy,sz),w=(b.x1-b.x0)*S,dd=(b.z1-b.z0)*S;
   for(let k=0;k<Math.min(40,8+cnt/150);k++)part(3,(b.x0*S)+rnd()*w,GH+rnd()*Math.min(10,sy),(b.z0*S)+rnd()*dd,(rnd()-.5)*4,.5+rnd(),(rnd()-.5)*4,4,9+rnd()*6,4+rnd()*3,.62,.57,.5,.65);
   snd('boom',Math.min(10,2+cnt/400),d);shake=Math.max(shake,Math.min(1.4,cnt/1200)*(1-Math.min(1,d/120)));
@@ -1127,8 +1090,8 @@ function checkB(id){
 }
 function mound(id,cnt){const b=BLD[id],cx=(b.x0+b.x1)/2,cz=(b.z0+b.z1)/2,ax=(b.x1-b.x0)/2+5,az=(b.z1-b.z0)/2+5,H=Math.min(16,cnt*.42/(PI/2*ax*az));
   for(let z=Math.floor(cz-az);z<cz+az;z++)for(let x=Math.floor(cx-ax);x<cx+ax;x++){if(x<0||z<0||x>=GX||z>=GZ)continue;const c=x+z*GX;if(bldCol[c]&&bldCol[c]!==id)continue;
-    const e=1-((x-cx)/ax)**2-((z-cz)/az)**2;if(e<=0||!grid[c+(L0-1)*GXZ])continue;const h=Math.floor(H*e+rnd()*1.3);
-    for(let y=L0;y<L0+h&&y<GY;y++){const i=c+y*GXZ;if(!grid[i]){grid[i]=RUBS[rnd()*4|0];ccnt[chunkOf(x,y,z)]++;markDirty(x,y,z)}}}}
+    const e=1-((x-cx)/ax)**2-((z-cz)/az)**2;if(e<=0||!vget(x,L0-1,z))continue;const h=Math.floor(H*e+rnd()*1.3);
+    for(let y=L0;y<L0+h&&y<GY;y++){const i=ix(x,y,z);if(!gv(i)){setV(i,RUBS[rnd()*4|0]);markDirty(x,y,z)}}}}
 function integrity(){if(qh<Q.length)return;let n=0;for(const b of dirtyB){dirtyB.delete(b);checkB(b);if(++n>=2)break}}
 
 const dist3=(x,y,z)=>Math.hypot(P.p.x-x,P.p.y+1-y,P.p.z-z);
@@ -1136,19 +1099,19 @@ function explode(x,y,z,r,o={}){
   shN=true;const pw=o.pw||1,ch=o.ch??.7,R2=r*2,sd=rnd()*6.3,fine=SUB.size<SUBMAX,cx=Math.floor(x*2),cy=Math.floor(y*2),cz=Math.floor(z*2),G=Math.min(RMAX,R2*1.8),end=SH[Math.min(Math.ceil(G)+1,RMAX+1)];
   for(let j=0;j<end;j++){
     const X=cx+OX[j],Y=cy+OY[j],Z=cz+OZ[j];if(Y<0||Y>=GY||X<0||Z<0||X>=GX||Z>=GZ)continue;
-    const i=X+Z*GX+Y*GXZ,m=grid[i];if(!m)continue;
+    const i=ix(X,Y,Z),m=gv(i);if(!m||m===BEDROCK)continue;
     const dx=X+.5-x*2,dy=Y+.5-y*2,dz=Z+.5-z*2,d=Math.sqrt(dx*dx+dy*dy+dz*dz),f=MATF[m];
     // borde irregular (no una esfera perfecta)
-    const rr=(f&F_GROUND?R2*.72:R2)*(1+.13*Math.sin(X*.61+Y*1.13+sd)*Math.sin(Z*.77-Y*.43+sd*1.7)+.05*Math.sin(X*1.9+Z*2.3));
+    const rr=R2*MATR[m]*(1+.13*Math.sin(X*.61+Y*1.13+sd)*Math.sin(Z*.77-Y*.43+sd*1.7)+.05*Math.sin(X*1.9+Z*2.3));
     const brittle=f&(F_GLASS|F_LOOSE);
-    if(d>rr+.9||(brittle&&d>rr)){if(f&F_GLASS&&d<G){removeVoxel(i,dx/d*5,2,dz/d*5,.5)}else if(d<rr*1.3&&!brittle&&rnd()<.7){const wl=!MATK[m]&&!(f&(F_FURN|F_GROUND));grid[i]=wl&&rnd()<.55?brk():rnd()<.5?BURNT:BURNT2;markDirty(X,Y,Z)}continue}
+    if(d>rr+.9||(brittle&&d>rr)){if(f&F_GLASS&&d<G){removeVoxel(i,dx/d*5,2,dz/d*5,.5)}else if(d<rr*1.3&&!brittle&&rnd()<.7&&MATR[m]>.5){const wl=!MATK[m]&&!(f&(F_FURN|F_GROUND));setV(i,wl&&rnd()<.55?brk():rnd()<.5?BURNT:BURNT2);markDirty(X,Y,Z)}continue}
     if(d>rr-.9&&!brittle&&fine){
       // borde del cráter: se cortan octantes de 25 cm
       const mk=SUB.get(i)??255;let nm=mk;
       for(let b=0;b<8;b++)if((mk>>b)&1){const sx=X+.25+.5*(b&1)-x*2,sy=Y+.25+.5*((b>>1)&1)-y*2,sz=Z+.25+.5*(b>>2)-z*2;if(sx*sx+sy*sy+sz*sz<rr*rr)nm&=~(1<<b)}
       if(nm===0){enq(i,dx*pw*2/(d+.5),2+rnd()*3*pw,dz*pw*2/(d+.5),ch)}
       else if(nm!==mk){setSub(i,nm);if(spawnF<420&&rnd()<.6){spawnF++;debris((X+.5)*S,(Y+.5)*S,(Z+.5)*S,dx*pw*1.5/(d+.5),2+rnd()*3,dz*pw*1.5/(d+.5),MATC[m*3],MATC[m*3+1],MATC[m*3+2],.08+rnd()*.1)}
-        if(rnd()<.55&&!(f&F_GROUND)){grid[i]=!MATK[m]&&!(f&F_FURN)&&rnd()<.6?brk():rnd()<.5?BURNT:BURNT2}}
+        if(rnd()<.55&&!(f&F_GROUND)){setV(i,!MATK[m]&&!(f&F_FURN)&&rnd()<.6?brk():rnd()<.5?BURNT:BURNT2)}}
       continue}
     const fr=d/rr;
     const sp=pw*(14*(1-fr)+3)*(.6+rnd()*.6)/(d+.5);
@@ -1160,8 +1123,7 @@ function explode(x,y,z,r,o={}){
   const d=dist3(x,y,z),rr=r*2.4;
   if(d<rr&&!P.dead){const f=1-d/rr;let dd=(o.dmg||55)*f*(r/3.4);if(P.veh)dd*=P.veh.type==='tank'?.15:P.veh.type==='dozer'?.35:.1;hurt(dd);
     if(!P.veh){const k=14*f*pw/(d+.5);P.v.x+=(P.p.x-x)*k;P.v.y+=Math.max(2,(P.p.y+1-y)*k+4*f);P.v.z+=(P.p.z-z)*k}}
-  {const gx=Math.floor(x*2),gz=Math.floor(z*2);if(gx>=0&&gz>=0&&gx<GX&&gz<GZ){const c=gx+gz*GX;let s0=depTop(c);for(let k=L0-1;k>=0;k--)if(grid[c+k*GXZ]){s0=(k+1)*S;break}
-    const f=1-Math.max(0,y-s0)/(r*.95);if(f>0){const Rc=r*1.05*Math.sqrt(f),D=r*.8*f;carveDepth(x,s0,z,Rc,D/Rc)}}}
+  if(y-r<GH)later(.3,()=>{pipeCheck(x-r-2,x+r+2,z-r-2,z+r+2);for(const p of PSLOT)if(p)p.dirty=1});
   waterSplash(x,y,z,r);FLOCK.fear=Math.min(1,FLOCK.fear+r*.15);
   if(!o.nofx)fxBoom(x,y,z,r);
   if(r>2.5&&rnd()<.6)addFire(x+(rnd()-.5)*r,colTop(x,z,y+1),z+(rnd()-.5)*r,5+rnd()*6,.8+r*.15);
@@ -1192,7 +1154,7 @@ function ray(ox,oy,oz,dx,dy,dz,maxD,o){
   let tx=dx?(dx>0?x+1-X0:X0-x)*ix:1e9,ty=dy?(dy>0?y+1-Y0:Y0-y)*iy:1e9,tz=dz?(dz>0?z+1-Z0:Z0-z)*iz:1e9,t=0,nx=0,ny=0,nz=0;
   for(let s=0;s<3000;s++){
     if(t>MD||(y>=GY&&dy>=0))return null;
-    if(vget(x,y,z)){o.t=t/2;o.i=(x>=0&&z>=0&&x<GX&&z<GZ&&y>=0&&y<GY)?x+z*GX+y*GXZ:-1;o.x=x;o.y=y;o.z=z;o.nx=nx;o.ny=ny;o.nz=nz;o.px=ox+dx*o.t;o.py=oy+dy*o.t;o.pz=oz+dz*o.t;return o}
+    if(vget(x,y,z)){o.t=t/2;o.i=(x>=0&&z>=0&&x<GX&&z<GZ&&y>=0&&y<GY)?ix(x,y,z):-1;o.x=x;o.y=y;o.z=z;o.nx=nx;o.ny=ny;o.nz=nz;o.px=ox+dx*o.t;o.py=oy+dy*o.t;o.pz=oz+dz*o.t;return o}
     if(tx<ty){if(tx<tz){x+=sx;t=tx;tx+=ix;nx=-sx;ny=0;nz=0}else{z+=sz;t=tz;tz+=iz;nx=0;ny=0;nz=-sz}}
     else{if(ty<tz){y+=sy;t=ty;ty+=iy;nx=0;ny=-sy;nz=0}else{z+=sz;t=tz;tz+=iz;nx=0;ny=0;nz=-sz}}
   }
@@ -1213,10 +1175,10 @@ let shotA=0;function hitscan(o,d,dmg,maxD){
   if(tr){hitTree(tr.t,dmg,o,d,tr.d);return}
   if(!h)return;const m=vget(h.x,h.y,h.z);
   part(3,h.px,h.py,h.pz,h.nx*1.5,.8,h.nz*1.5,.15,.6,.6,MATC[m*3]*.8+.2,MATC[m*3+1]*.8+.2,MATC[m*3+2]*.8+.2,.7);
-  if(h.i>=0)chip(h,d);else if(rnd()<.35)carveDepth(h.px+d.x*.15,h.py+d.y*.15,h.pz+d.z*.15,.42);
+  if(h.i>=0)chip(h,d);
 }
 // un disparo arranca un trozo de 25 cm; las paredes duras aguantan más
-function chip(h,d){const i=h.i,m=grid[i];if(!m)return;const f=MATF[m];
+function chip(h,d){const i=h.i,m=gv(i);if(!m||m===BEDROCK)return;const f=MATF[m];
   if((f&(F_GLASS|F_LOOSE))||SUB.size>=SUBMAX){dmgV(i,1,d.x*6,2,d.z*6);return}
   if(rnd()>2.6/MATHP[m])return;
   const qx=clamp(Math.floor((h.px-h.nx*.05)*4)-h.x*2,0,1),qy=clamp(Math.floor((h.py-h.ny*.05)*4)-h.y*2,0,1),qz=clamp(Math.floor((h.pz-h.nz*.05)*4)-h.z*2,0,1);
@@ -1224,8 +1186,8 @@ function chip(h,d){const i=h.i,m=grid[i];if(!m)return;const f=MATF[m];
   if(!((mk>>b)&1)){b=-1;for(let k=0;k<8;k++)if((mk>>k)&1){b=k;break}if(b<0)return}
   const nm=mk&~(1<<b);
   if(nm===0)removeVoxel(i,d.x*5,2,d.z*5,.3);
-  else{setSub(i,nm);if(!MATK[m]&&!(f&(F_FURN|F_GROUND))&&h.y>=L0&&rnd()<.5)grid[i]=brk();if(rnd()<.6)debris(h.px+h.nx*.1,h.py,h.pz+h.nz*.1,h.nx*3+(rnd()-.5)*2,1.5+rnd()*2,h.nz*3+(rnd()-.5)*2,MATC[m*3],MATC[m*3+1],MATC[m*3+2],.07+rnd()*.07);
-    if(h.y>=L0&&bldCol[i%GXZ])dirtyB.add(bldCol[i%GXZ])}}
+  else{setSub(i,nm);if(!MATK[m]&&!(f&(F_FURN|F_GROUND))&&h.y>=L0&&rnd()<.5)setV(i,brk());if(rnd()<.6)debris(h.px+h.nx*.1,h.py,h.pz+h.nz*.1,h.nx*3+(rnd()-.5)*2,1.5+rnd()*2,h.nz*3+(rnd()-.5)*2,MATC[m*3],MATC[m*3+1],MATC[m*3+2],.07+rnd()*.07);
+    if(h.y>=L0&&bldCol[iC(i)])dirtyB.add(bldCol[iC(i)])}}
 
 /* ================= SONIDO (sintetizado) ================= */
 let AC=null,NB=null,MG=null,engO=null,engG=null,sndN=0,sndT=0;
@@ -1280,7 +1242,7 @@ const VNAMES={tank:['Cañón','Balas'],heli:['Cohetes','Minigun'],plane:['Misile
 function crush(cx,cz,rad,y0,ymax,fx,fz,spd){let n=0;const vr=rad*2,vcx=cx*2,vcz=cz*2;
   for(let x=Math.floor(vcx-vr);x<=Math.floor(vcx+vr);x++)for(let z=Math.floor(vcz-vr);z<=Math.floor(vcz+vr);z++){
     if((x+.5-vcx)**2+(z+.5-vcz)**2>vr*vr||x<0||z<0||x>=GX||z>=GZ)continue;
-    for(let y=Math.max(1,y0);y<=y0+ymax&&y<GY;y++){const i=x+z*GX+y*GXZ;if(grid[i]&&removeVoxel(i,fx*(spd+3)+(rnd()-.5)*2,1.5+rnd()*3,fz*(spd+3)+(rnd()-.5)*2,.3))n++}}
+    for(let y=Math.max(1,y0);y<=y0+ymax&&y<GY;y++){const i=ix(x,y,z);if(gv(i)&&removeVoxel(i,fx*(spd+3)+(rnd()-.5)*2,1.5+rnd()*3,fz*(spd+3)+(rnd()-.5)*2,.3))n++}}
   for(const c of cars)if(c.alive&&!c.boom&&Math.hypot(c.x-cx,c.z-cz)<rad+1.4)c.boom=T+.05;
   for(const t of trees)if(t.alive&&Math.hypot(t.x-cx,t.z-cz)<rad+.5)killTree(t,cx-fx,cz-fz);
   let w=false;for(const p of poles)if(p.alive&&Math.hypot(p.x-cx,p.z-cz)<rad+.4){killPole(p,cx-fx,cz-fz);w=true}if(w)buildWires();
@@ -1417,18 +1379,18 @@ const MARK=[],FLY=[],NUKES=[],NFX=[],ringG=new THREE.RingGeometry(1.5,2.1,28).ro
 function marker(x,y,z,dur,c){const m=new THREE.Mesh(ringG,new THREE.MeshBasicMaterial({color:lin(c),transparent:true,opacity:.9,depthWrite:false}));m.position.set(x,y+.08,z);scene.add(m);MARK.push({m,end:T+dur})}
 function aimPoint(o,d,maxD,out){const h=ray(o.x,o.y,o.z,d.x,d.y,d.z,maxD,RH);if(h)return out.set(h.px,h.py,h.pz);return out.set(o.x+d.x*maxD,o.y+d.y*maxD,o.z+d.z*maxD)}
 function airstrike(t){marker(t.x,t.y,t.z,3.2,'#ff2030');toast('¡Ataque aéreo en camino!');
-  const yaw=P.yaw,fx=-Math.sin(yaw),fz=-Math.cos(yaw),g=MODELS.plane();g.rotation.y=yaw;g.scale.setScalar(1.3);scene.add(g);FLY.push({g,x:t.x-fx*170,z:t.z-fz*170,fx,fz,y:55,end:T+5});
-  for(let k=0;k<9;k++)later(1.55+k*.09,()=>{const o=(k-4)*4.2;proj('airbomb',new V3(t.x+fx*(o-18),55,t.z+fz*(o-18)),new V3(fx*30,-5,fz*30))});later(1.5,()=>snd('launch',2,60))}
-function launchNuke(t){t.x=Math.min(WM-8,Math.max(8,t.x));t.z=Math.min(WM-8,Math.max(8,t.z));marker(t.x,t.y,t.z,4,'#ffcf3f');toast('¡BOMBA NUCLEAR EN 4 SEGUNDOS! Aléjate');later(2.6,()=>proj('nuke',new V3(t.x,95,t.z),new V3(0,-68,0)))}
+  const yaw=P.yaw,fx=-Math.sin(yaw),fz=-Math.cos(yaw),g=MODELS.plane();g.rotation.y=yaw;g.scale.setScalar(1.3);scene.add(g);FLY.push({g,x:t.x-fx*170,z:t.z-fz*170,fx,fz,y:GH+53,end:T+5});
+  for(let k=0;k<9;k++)later(1.55+k*.09,()=>{const o=(k-4)*4.2;proj('airbomb',new V3(t.x+fx*(o-18),GH+53,t.z+fz*(o-18)),new V3(fx*30,-5,fz*30))});later(1.5,()=>snd('launch',2,60))}
+function launchNuke(t){t.x=Math.min(WM-8,Math.max(8,t.x));t.z=Math.min(WM-8,Math.max(8,t.z));marker(t.x,t.y,t.z,4,'#ffcf3f');toast('¡BOMBA NUCLEAR EN 4 SEGUNDOS! Aléjate');later(2.6,()=>proj('nuke',new V3(t.x,GH+93,t.z),new V3(0,-68,0)))}
 const shockM=new THREE.Mesh(new THREE.RingGeometry(.92,1,64).rotateX(-PI/2),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}));scene.add(shockM);let shockT=-1;
-function nuke(x,y,z){carveDepth(x,y,z,30);NUKES.push({x,y,z,j:0,r:0,hit:false});NFX.push({x,y,z,t:0});flashA=1;shake=3;snd('boom',14,0);snd('boom',10,dist3(x,y,z));
+function nuke(x,y,z){NUKES.push({x,y,z,j:0,r:0,hit:false});NFX.push({x,y,z,t:0});flashA=1;shake=3;snd('boom',14,0);snd('boom',10,dist3(x,y,z));
   shockM.position.set(x,y+.5,z);shockT=0;boomL.position.set(x,y+10,z);boomL.intensity=8;boomL.distance=300;
   for(let i=0;i<36;i++){const a=rnd()*PI*2,e=rnd()*1.3;part(0,x,y+2,z,Math.cos(a)*Math.cos(e)*16,Math.sin(e)*14+6,Math.sin(a)*Math.cos(e)*16,8,18+rnd()*10,2.2+rnd()*1.5,1,.9,.5)}
   for(let i=0;i<10;i++)addFire(x+(rnd()-.5)*50,GH,z+(rnd()-.5)*50,20+rnd()*15,2+rnd()*2)}
 function updNukes(dt){
   for(let n=NUKES.length-1;n>=0;n--){const k=NUKES[n];k.r+=48*dt;const lim=SH[Math.min(Math.floor(k.r)+1,RMAX+1)],cx=Math.floor(k.x*2),cy=Math.floor(k.y*2),cz=Math.floor(k.z*2);
-    while(k.j<lim){const j=k.j++,X=cx+OX[j],Y=cy+OY[j],Z=cz+OZ[j];if(Y<0||Y>=GY||X<0||Z<0||X>=GX||Z>=GZ)continue;const i=X+Z*GX+Y*GXZ;if(!grid[i])continue;
-      const dx=X-cx,dy=Y-cy,dz=Z-cz,d=Math.hypot(dx,dy,dz)+.5,s=(26*(1-d/RMAX)+8)/d;enq(i,dx*s,dy*s*.5+5+rnd()*6,dz*s,.02)}
+    while(k.j<lim){const j=k.j++,X=cx+OX[j],Y=cy+OY[j],Z=cz+OZ[j];if(Y<0||Y>=GY||X<0||Z<0||X>=GX||Z>=GZ)continue;const i=ix(X,Y,Z),m=gv(i);if(!m)continue;
+      const dx=X-cx,dy=Y-cy,dz=Z-cz,d=Math.hypot(dx,dy,dz)+.5;if(MATF[m]&F_GROUND&&d>RMAX*.5*MATR[m])continue;const s=(26*(1-d/RMAX)+8)/d;enq(i,dx*s,dy*s*.5+5+rnd()*6,dz*s,.02)}
     const rm=k.r*S;
     for(const t of trees)if(t.alive&&Math.hypot(t.x-k.x,t.z-k.z)<rm)killTree(t,k.x,k.z);
     for(const c of cars)if(c.alive&&!c.boom&&Math.hypot(c.x-k.x,c.z-k.z)<rm)c.boom=T+rnd()*.3;
@@ -1565,12 +1527,12 @@ const laserC=new THREE.Mesh(new THREE.CylinderGeometry(.1,.1,1,6,1,true).rotateX
 laserM.add(laserC);laserM.visible=false;laserM.frustumCulled=laserC.frustumCulled=false;scene.add(laserM);let laserT=-1,laserS=0;
 // derrite una esfera pequeña en trozos de 25 cm
 function carve(x,y,z,rad){const R2=rad*2,cx=Math.floor(x*2),cy=Math.floor(y*2),cz=Math.floor(z*2),end=SH[Math.min(Math.ceil(R2)+2,RMAX+1)],fine=SUB.size<SUBMAX;
-  for(let j=0;j<end;j++){const X=cx+OX[j],Y=cy+OY[j],Z=cz+OZ[j];if(Y<0||Y>=GY||X<0||Z<0||X>=GX||Z>=GZ)continue;const i=X+Z*GX+Y*GXZ,m=grid[i];if(!m)continue;
+  for(let j=0;j<end;j++){const X=cx+OX[j],Y=cy+OY[j],Z=cz+OZ[j];if(Y<0||Y>=GY||X<0||Z<0||X>=GX||Z>=GZ)continue;const i=ix(X,Y,Z),m=gv(i);if(!m||m===BEDROCK)continue;
     const f=MATF[m];if(f&(F_GLASS|F_LOOSE)){if(Math.hypot(X+.5-x*2,Y+.5-y*2,Z+.5-z*2)<R2+.5)removeVoxel(i,(rnd()-.5)*2,1,(rnd()-.5)*2,.3);continue}
     const mk=SUB.get(i)??255;let nm=mk;
     for(let b=0;b<8;b++)if((mk>>b)&1){const sx=X+.25+.5*(b&1)-x*2,sy=Y+.25+.5*((b>>1)&1)-y*2,sz=Z+.25+.5*(b>>2)-z*2;if(sx*sx+sy*sy+sz*sz<R2*R2)nm&=~(1<<b)}
     if(nm===mk)continue;
-    if(nm===0||!fine)removeVoxel(i,(rnd()-.5)*2,1.5,(rnd()-.5)*2,.25);else{setSub(i,nm);if(rnd()<.3&&!(f&F_GROUND))grid[i]=BURNT2;const id=bldCol[i%GXZ];if(id&&Y>=L0)dirtyB.add(id)}}}
+    if(nm===0||!fine)removeVoxel(i,(rnd()-.5)*2,1.5,(rnd()-.5)*2,.25);else{setSub(i,nm);if(rnd()<.3&&!(f&F_GROUND))setV(i,BURNT2);const id=bldCol[iC(i)];if(id&&Y>=L0)dirtyB.add(id)}}}
 function laserFire(o,dir,mz){
   const maxD=160,h=ray(o.x,o.y,o.z,dir.x,dir.y,dir.z,maxD,RH),tr=treeRay(o,dir,h?h.t:maxD),c=carRay(o,dir,tr?tr.d:h?h.t:maxD),nh=npcRay(o,dir,c?c.t:tr?tr.d:h?h.t:maxD);
   let t=h?h.t:maxD;if(tr&&tr.d<t)t=tr.d;if(c&&c.t<t)t=c.t;if(nh&&nh.t<t)t=nh.t;
@@ -1580,7 +1542,7 @@ function laserFire(o,dir,mz){
   if(nh&&nh.t<=t+.001){npcHit(nh.n,nh.p,dir.x,dir.y,dir.z,'laser')}
   else if(c&&c.t<=t+.001){hitCar(c.c,.25)}
   else if(tr&&tr.d<=t+.001){hitTree(tr.t,.35,o,dir,tr.d)}
-  else if(h&&h.i<0){carveDepth(h.px+dir.x*.2,h.py+dir.y*.2,h.pz+dir.z*.2,.55)}
+
   else if(h){carve(h.px-h.nx*.05+dir.x*.15,h.py-h.ny*.05+dir.y*.15,h.pz-h.nz*.05+dir.z*.15,.38);
     for(let k=0;k<2;k++)part(2,h.px,h.py,h.pz,h.nx*3+(rnd()-.5)*4,2+rnd()*3,h.nz*3+(rnd()-.5)*4,.14,.14,.4+rnd()*.3,1,.55+rnd()*.3,.25);
     if(rnd()<.3)part(1,h.px,h.py,h.pz,h.nx,1.2,h.nz,.3,1.2,1.5,.2,.18,.17,.5);part(4,ex,ey,ez,0,0,0,.6,.9,.05,1,.3,.25)}
@@ -1615,8 +1577,8 @@ function footFire(){
   SV.set(o.x+A.x*.7+rx*.2,o.y+A.y*.7-.15,o.z+A.z*.7+rz*.2);vmKick=1;const pv=P.v;
   switch(w.id){
     case 'mazo':{const h=ray(o.x,o.y,o.z,A.x,A.y,A.z,3.2,RH),c=carRay(o,A,3.2),nh=npcRay(o,A,3.2);snd('thud',1,0);if(nh){npcHit(nh.n,nh.p,A.x,A.y,A.z,'melee');break}if(c){hitCar(c.c,3);break}
-      if(h&&h.i>=0){for(let j=0;j<SH[3];j++){const X=h.x+OX[j],Y=h.y+OY[j],Z=h.z+OZ[j];if(Y<0||X<0||Z<0||X>=GX||Z>=GZ||Y>=GY)continue;const i=X+Z*GX+Y*GXZ;if(grid[i]&&(j===0||rnd()<.55))removeVoxel(i,A.x*7+(rnd()-.5)*3,2,A.z*7+(rnd()-.5)*3,.8)}shake=Math.max(shake,.12)}
-      else{const tr=treeRay(o,A,h?h.t:3.2);if(tr)hitTree(tr.t,4,o,A,tr.d);else if(h){carveDepth(h.px+A.x*.2,h.py+A.y*.2,h.pz+A.z*.2,.8);shake=Math.max(shake,.12)}}break}
+      if(h&&h.i>=0){for(let j=0;j<SH[3];j++){const X=h.x+OX[j],Y=h.y+OY[j],Z=h.z+OZ[j];if(Y<0||X<0||Z<0||X>=GX||Z>=GZ||Y>=GY)continue;const i=ix(X,Y,Z);if(gv(i)&&(j===0||rnd()<.55))removeVoxel(i,A.x*7+(rnd()-.5)*3,2,A.z*7+(rnd()-.5)*3,.8)}shake=Math.max(shake,.12)}
+      else{const tr=treeRay(o,A,h?h.t:3.2);if(tr)hitTree(tr.t,4,o,A,tr.d);}break}
     case 'rifle':snd('shot',1,0);hitscan(o,TV.set(A.x+(rnd()-.5)*.012,A.y+(rnd()-.5)*.012,A.z+(rnd()-.5)*.012).normalize(),1,180);part(4,SV.x+A.x*.4,SV.y+.05,SV.z+A.z*.4,0,0,0,.25,.35,.05,1,.85,.5);break;
     case 'granada':proj('grenade',SV,TV.copy(A).multiplyScalar(17).add(pv).setY(A.y*17+4));break;
     case 'dinamita':proj('dyn',SV,TV.copy(A).multiplyScalar(14).add(pv).setY(A.y*14+4));break;
@@ -1665,7 +1627,7 @@ function updVeh(v,dt,jx,jy){
     v.vel.x+=(tvx-v.vel.x)*Math.min(1,dt*1.5);v.vel.z+=(tvz-v.vel.z)*Math.min(1,dt*1.5);v.vel.y+=(tvy-v.vel.y)*Math.min(1,dt*2.5);
     const nx=v.p.x+v.vel.x*dt,ny=v.p.y+v.vel.y*dt,nz=v.p.z+v.vel.z*dt;
     if(hitBox(nx,ny+.3,nz,1.3,2.4)){const s=v.vel.length();v.vel.multiplyScalar(-.4);if(s>12){hurt(8);shake=.4;snd('thud',2,0)}}else v.p.set(clamp(nx,-40,WM+40),ny,clamp(nz,-40,WM+40));
-    const g=colTop(v.p.x,v.p.z,v.p.y+.5);if(v.p.y<g){v.p.y=g;if(v.vel.y<0)v.vel.y=0}v.p.y=Math.min(v.p.y,85);
+    const g=colTop(v.p.x,v.p.z,v.p.y+.5);if(v.p.y<g){v.p.y=g;if(v.vel.y<0)v.vel.y=0}v.p.y=Math.min(v.p.y,GH+250);
     v.yaw+=angW(P.yaw-v.yaw)*Math.min(1,dt*2.5);
     const fs=v.vel.x*-Math.sin(v.yaw)+v.vel.z*-Math.cos(v.yaw),rs=v.vel.x*Math.cos(v.yaw)+v.vel.z*-Math.sin(v.yaw);
     v.pitch=-fs*.018;v.roll=-rs*.022;syncVeh(v);v.g.userData.rot.rotation.y+=dt*28;eng(.035,90+v.vel.length()*3);
@@ -1683,7 +1645,7 @@ function flyPlane(v,dt,piloted){
   aimDir(TV,v.yaw,v.pitch);v.p.addScaledVector(TV,v.spd*dt);
   const g=colTop(v.p.x,v.p.z,v.p.y)+1.1;
   if(v.p.y<=g){if(v.air&&(v.pitch<-.28||!piloted)&&v.spd>18){crash(v);return}v.p.y=g;v.air=false;if(v.pitch<0)v.pitch=0;if(!piloted)v.spd=Math.max(0,v.spd-20*dt)}else if(v.p.y>g+.4)v.air=true;
-  v.p.y=Math.min(v.p.y,120);const rx=Math.cos(v.yaw)*4,rz=-Math.sin(v.yaw)*4;
+  v.p.y=Math.min(v.p.y,GH+350);const rx=Math.cos(v.yaw)*4,rz=-Math.sin(v.yaw)*4;
   if(v.spd>5&&(solidW(v.p.x,v.p.y,v.p.z)||solidW(v.p.x+TV.x*4,v.p.y+TV.y*4,v.p.z+TV.z*4)||solidW(v.p.x+rx,v.p.y,v.p.z+rz)||solidW(v.p.x-rx,v.p.y,v.p.z-rz))){crash(v);return}
   syncVeh(v);
 }
@@ -1699,7 +1661,7 @@ function idleVeh(v,dt){
 function eng(vol,freq){if(!engG)return;engG.gain.setTargetAtTime(vol,AC.currentTime,.1);engO.frequency.setTargetAtTime(freq,AC.currentTime,.1)}
 const VDEF=[{id:'tank',n:'Tanque',d:'Cañón y ametralladora. Aplasta paredes y carros.'},{id:'heli',n:'Helicóptero',d:'Cohetes y minigun. Subir y Bajar para la altura.'},{id:'plane',n:'Avión de guerra',d:'Misiles y bombas. Turbo para acelerar. Si te estrellas, paracaídas.'},{id:'dozer',n:'Excavadora',d:'Empuja y derriba lo que toque. Turbo con el botón grande.'}];
 function bringVeh(type){const v=VEH.find(q=>q.type===type);if(!v)return;if(P.veh)exitVeh();const fx=-Math.sin(P.yaw),fz=-Math.cos(P.yaw);
-  if(type==='plane'){v.p.set(P.p.x-fx*10,Math.max(50,P.p.y+30),P.p.z-fz*10);v.yaw=P.yaw;v.pitch=0;v.spd=40;v.air=true;syncVeh(v);enterVeh(v);return}
+  if(type==='plane'){v.p.set(P.p.x-fx*10,Math.max(GH+50,P.p.y+30),P.p.z-fz*10);v.yaw=P.yaw;v.pitch=0;v.spd=40;v.air=true;syncVeh(v);enterVeh(v);return}
   let x=clamp(P.p.x+fx*7,3,WM-3),z=clamp(P.p.z+fz*7,3,WM-3);
   out:for(const d of[7,10,4,14,18,24])for(let a=0;a<8;a++){const dx=Math.sin(Math.atan2(fx,fz)+[0,PI,PI/2,-PI/2,PI/4,-PI/4,3*PI/4,-3*PI/4][a]),dz=Math.cos(Math.atan2(fx,fz)+[0,PI,PI/2,-PI/2,PI/4,-PI/4,3*PI/4,-3*PI/4][a]);const X=clamp(P.p.x+dx*d,3,WM-3),Z=clamp(P.p.z+dz*d,3,WM-3),Y=colTop(X,Z,P.p.y+2);
     if(!ray(P.p.x,P.p.y+1,P.p.z,dx,0,dz,d,CRH)&&!hitBox(X,Y+.1,Z,1.6,2.6)&&!bldCol[Math.floor(X*2)+Math.floor(Z*2)*GX]){x=X;z=Z;break out}}
@@ -1717,7 +1679,9 @@ function placeCam(dt){
   if(shake>.001){camera.position.x+=(rnd()-.5)*shake*.4;camera.position.y+=(rnd()-.5)*shake*.4;camera.position.z+=(rnd()-.5)*shake*.4;shake*=Math.exp(-dt*5)}
   sunFollow(camera.position.x,camera.position.z);
 }
-function sunFollow(x,z){sky.position.copy(camera.position);const ts=110/sun.shadow.mapSize.x,st=ts*Math.round(7/ts),cx=Math.round(x/st)*st,cz=Math.round(z/st)*st;if(cx!==sun.target.position.x||cz!==sun.target.position.z)shN=shS=true;sun.target.position.set(cx,0,cz);sun.position.set(cx+sunDir.x*120,sunDir.y*120,cz+sunDir.z*120)}
+function sunFollow(x,z){sky.position.copy(camera.position);
+  // la niebla de siempre se aleja cuando subes: desde el avión se ve la ciudad
+  if(!UW){const a=Math.max(0,camera.position.y-GH-25),n=80+a*.9,f=250+a*1.6;if(scene.fog.far!==f){scene.fog.near=n;scene.fog.far=f;waterMat.uniforms.fogN.value=n;waterMat.uniforms.fogF.value=f}}const ts=110/sun.shadow.mapSize.x,st=ts*Math.round(7/ts),cx=Math.round(x/st)*st,cz=Math.round(z/st)*st;if(cx!==sun.target.position.x||cz!==sun.target.position.z)shN=shS=true;sun.target.position.set(cx,GH,cz);sun.position.set(cx+sunDir.x*120,GH+sunDir.y*120,cz+sunDir.z*120)}
 let cullT=0;
 function cull(dt){cullT-=dt;if(cullT>0)return;cullT=.25;const cx=camera.position.x,cz=camera.position.z;for(const m of chunks)if(m){const c=m.userData.c;m.visible=Math.hypot(c.x-cx,c.z-cz)<265}}
 
@@ -1733,9 +1697,9 @@ function update(dt){
   for(const v of VEH)if(v!==P.veh)idleVeh(v,dt);
   placeCam(dt);
   if(!P.dead){if(P.veh)vehFire(P.veh,dt);else footFire()}
-  if(PROJ.length||NUKES.length)shN=true;updProj(dt);updNukes(dt);processQ();integrity();updCars();updDebris(dt);updFires(dt);updDep(dt);updWater(dt);updAmb(dt);updTraffic(dt);updNPC(dt);if(laserM.visible&&T-laserT>.06)laserM.visible=false;updPS(PF,dt);updPS(PSm,dt);
+  if(PROJ.length||NUKES.length)shN=true;updProj(dt);updNukes(dt);processQ();integrity();updCars();updDebris(dt);updFires(dt);updWater(dt);updAmb(dt);updTraffic(dt);updNPC(dt);if(laserM.visible&&T-laserT>.06)laserM.visible=false;updPS(PF,dt);updPS(PSm,dt);
   // re-mallado con el tiempo que sobra del cuadro (lógica + dibujo deben caber en ~16 ms)
-  remesh(Math.max(1,Math.min(dirtyL.length-dHead2>30?5:4,12-(performance.now()-FT0)-rCPU)));cull(dt);
+  remesh(Math.max(1,Math.min(dirtyL.length-dHead2+dirtyP.length>30?5:4,12-(performance.now()-FT0)-rCPU)));cull(dt);
   boomL.intensity*=Math.exp(-dt*6);
   inp.fireP=inp.altP=inp.jumpP=false;
 }
@@ -1866,13 +1830,14 @@ $('bPlay').addEventListener('click',()=>{if(!NPCS.length)initNPC();initAudio();s
 
 /* ================= CONSTRUCCIÓN Y CARGA ================= */
 function generate(){
-  grid.fill(0);bldCol.fill(0);rub.fill(0);ccnt.fill(0);BLD.length=1;trees=[];cars=[];poles=[];EXP=[];CUR=0;
+  CK.fill(null);ccnt.fill(0);for(let ci=0;ci<NCH;ci++)if((ci>>10)<UGC&&(ci&31)<NCX&&((ci>>5)&31)<NCZ)ccnt[ci]=32768;genStrata();
+  bldCol.fill(0);rub.fill(0);BLD.length=1;trees=[];cars=[];poles=[];EXP=[];CUR=0;
   ground();genBlocks();CUR=0;totalV=aliveV=countAlive();placeProps();
 }
 // carga por cercanía: primero las zonas alrededor de la plaza; el resto sigue armándose mientras juegas
 let LORD=null;
 function loadStep(){
-  if(!LORD){LORD=[];for(let c=0;c<NCH;c++)if(ccnt[c]>0)LORD.push(c);const d=c=>{const x=(c%NCX)*16+8-SPAWN.x,z=(((c/NCX)|0)%NCZ)*16+8-SPAWN.z;return x*x+z*z};LORD.sort((a,b)=>d(a)-d(b))}
+  if(!LORD){LORD=[];for(let c=0;c<NCH;c++)if(ccnt[c]>0&&(c>>10)>=UGC)LORD.push(c);const d=c=>{const x=(c&31)*16+8-SPAWN.x,z=((c>>5)&31)*16+8-SPAWN.z;return x*x+z*z};LORD.sort((a,b)=>d(a)-d(b))}
   const need=Math.ceil(LORD.length*.45),t0=performance.now();while(loadI<need&&performance.now()-t0<40){meshChunk(LORD[loadI++])}
   $('progF').style.width=(loadI/need*100)+'%';
   if(loadI>=need){for(let k=loadI;k<LORD.length;k++){const c=LORD[k];if(!cdirty[c]){cdirty[c]=1;dirtyL.push(c)}}meshReady=true;state='menu';precomp();const b=$('bPlay');b.disabled=false;b.textContent='Jugar';$('loading').textContent='Lista. Se juega en horizontal.'}}
@@ -1881,12 +1846,11 @@ function precomp(){const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1),waterMat)
 function rebuild(){
   for(const q of PROJ)scene.remove(q.m);PROJ.length=0;Q.length=0;qh=0;dirtyB.clear();NUKES.length=0;NFX.length=0;TM.length=0;FIRES.length=0;dmgMap.clear();SUB.clear();SUBC.clear();shN=shS=true;
   for(const f of FLY)scene.remove(f.g);FLY.length=0;for(const m of MARK){scene.remove(m.m);m.m.material.dispose()}MARK.length=0;
-  DEPT.fill(0);DACT.fill(0);dActL.length=0;for(let q=0;q<PSLOT.length;q++)poolDel(q);WID.fill(0);DVEL.fill(0);LEAKS.length=0;PIPES.length=0;pipeM.count=0;
-  DEP.fill(0);for(let t=0;t<TCH.length;t++)if(TCH[t]){scene.remove(TCH[t]);TCH[t].geometry.dispose();TCH[t]=null}tdirty.fill(0);tdirtyL.length=0;
+  for(let q=0;q<PSLOT.length;q++)poolDel(q);WID.fill(0);LEAKS.length=0;PIPES.length=0;pipeM.count=0;
   DST.fill(0);DRC.fill(-1);debM.count=0;for(let k=0;k<ND;k++)debM.setMatrixAt(k,ZERO);debM.instanceMatrix.needsUpdate=true;
   for(const ps of[PF,PSm]){ps.life.fill(0);ps.size.fill(0);ps.alpha.fill(0);ps.g.attributes.size.needsUpdate=ps.g.attributes.alpha.needsUpdate=true}
-  if(P.veh)exitVeh();meshReady=false;dirtyL.length=0;dHead2=0;cdirty.fill(0);generate();meshReady=true;initNPC();
-  for(let c=0;c<NCH;c++)meshChunk(c);
+  if(P.veh)exitVeh();meshReady=false;dirtyL.length=0;dirtyP.length=0;dHead2=0;cdirty.fill(0);generate();meshReady=true;initNPC();
+  for(let c=0;c<NCH;c++){if((c&31)>=NCX||((c>>5)&31)>=NCZ)continue;if((c>>10)>=UGC)meshChunk(c);else if(chunks[c]){scene.remove(chunks[c]);chunks[c].geometry.dispose();chunks[c]=null}}
   VEH.forEach(resetVeh);won=false;started=T;respawn();P.yaw=0;P.pitch=.05;toast('Ciudad reconstruida');
 }
 layout();
@@ -1894,7 +1858,7 @@ $('loading').textContent='Construyendo calles, casas y la catedral…';
 setTimeout(()=>{
   generate();for(const t of['tank','heli','plane','dozer'])mkVeh(t);buildUI();setQual(1);
   $('loading').textContent='Armando la ciudad en 3D…';
-  window.KB={DEP,DEPT,PSLOT,WID,cars,trees,PIPES,LEAKS,carveDepth,waterAt,NPCS,npcRay,npcHit,laserFire,SUB,grid,rub,DST,DP,debM,GX,GXZ,ray,chip,hitscan,R,scene,setQual,meshChunk,NCH,P,explode,nuke,VEH,enterVeh,exitVeh,selW,inp,stick,BLD,get cars(){return cars},get wSel(){return wSel},get T(){return T},get proj(){return PROJ.length},get PJ(){return PROJ},get paused(){return paused},get state(){return state},solidW,colTop:(x,z,y)=>colTop(x,z,y),get alive(){return aliveV},get debris(){let n=0;for(const s of DST)n+=s>0;return n},get chunks(){return chunks.filter(Boolean).length},get tris(){return R.info.render.triangles}};
+  window.KB={remesh,chunksA:()=>chunks,cdirty,dirtyL,G:gv,ix,CK,removeVoxel,GH,L0,UG,strat,PSLOT,WID,cars,trees,PIPES,LEAKS,waterAt,NPCS,npcRay,npcHit,laserFire,SUB,rub,DST,DP,debM,GX,ray,chip,hitscan,R,scene,setQual,meshChunk,NCH,P,explode,nuke,VEH,enterVeh,exitVeh,selW,inp,stick,BLD,get cars(){return cars},get wSel(){return wSel},get T(){return T},get proj(){return PROJ.length},get PJ(){return PROJ},get paused(){return paused},get state(){return state},solidW,colTop:(x,z,y)=>colTop(x,z,y),get alive(){return aliveV},get debris(){let n=0;for(const s of DST)n+=s>0;return n},get chunks(){return chunks.filter(Boolean).length},get tris(){return R.info.render.triangles}};
   requestAnimationFrame(loop);
 },30);
 }
