@@ -177,3 +177,26 @@ Mapa real: ~3280 × 1902 vóxeles. Guardarlo todo como hoy ocuparía cientos de 
 - Rendimiento: cajas lejanas empacadas a < 1 km (`lodPack`), postes/farolas solo < 340 m (`propLOD`), escombros de 12
   triángulos, nuclear revisa objetos cada 3 cuadros, minimapa dibuja solo su pedazo, tráfico nace en calles cercanas (`RGEN`).
   Teléfono simulado en la misma tanda: calle 62 vs 39 (v8.08), nuclear 37 vs 6. Espoleta de cohete 4,5 m.
+
+## v8.10 (14/12 noche): vehículos dañables, minigun, láser, heridas, incendios, calles y relleno
+- Vehículos: balas, láser, cohetes/obuses/misiles y explosiones dañan a TODOS (tanque, heli, avión, excavadora, autos).
+  `vehRay` (rayo contra la caja girada `VBOX`), `vehAt` (proyectiles estallan al tocarlos; `q.own` = vehículo que disparó),
+  `vehHurt`/`vehKill` (aguante `VHP` y blindaje `VAR`; al morir estalla, fuego y vuelve a los 12 s). Choques entre
+  vehículos: `vehBump` (se separan por peso `VMS`, se empujan y se dañan). Tu propio vehículo recibe 30 % de explosiones.
+- Minigun (heli y "Balas" del tanque): `hitscan(..., mg=1)` con trazadoras (`trM`, una malla), arranca trozos de 30 cm
+  (`carve`), más cadencia y alcance (340 m); a la gente le arranca partes (`npcHit` tipo 'mg').
+- Láser: alcance 420 m (antes 160); ancho 1–6 con flechas ←/→ (teclado), cruceta ←/→ (mando) o barra `#lwBar` del HUD
+  (solo pantallas táctiles, con el láser elegido). `setLW`, `lwUI`.
+- Heridas: cada parte tiene su color (antes se compartían); el tiro mancha la parte (`wound`, el láser la quema),
+  retroceso del cuerpo (`n.ht`), mano en la herida al huir, chorros a pulsos de los muñones, niebla roja y trozos en
+  despedazados; sin una pierna se arrastra boca abajo dejando rastro hasta desangrarse (`crawlOrDie`, `n.crawl`).
+- Incendios (`addFire`/`updFires`): los de explosión duran 20 s; a más de 70 m se apagan a los 10 s; fuegos pegados se
+  juntan; menos llamas lejos o detrás de la cámara; queman al jugador a pie y a la gente que los pisa.
+- Calles: bordillo claro (`CURB`), pasos de cebra en cruces con semáforo, y adornos de acera como instancias (k 5–11 en
+  `poles`/`PKM`): hidrantes, paradas de autobús, materos, bolsas de basura, señales de PARE, motos y buhoneros (~5000).
+- Relleno: terrenos baldíos grandes (30 × 30 m casi vacíos) se llenan con casas, galpones y edificios de 3–6 pisos
+  (~2400, `FILLN`), con patio de concreto (`PATIO2`).
+- Rendimiento: `propCheck` solo revisa lo que está en el recuadro donde se rompió suelo (`PCB`; antes ~9000 `colTop`
+  cada 0,4 s), semáforos en lista aparte (`SEMP`), tráfico mira solo carros cercanos y cada 3 cuadros, minimapa no se
+  redibuja si no te mueves, mallas de adornos vacías no se dibujan.
+- Pruebas: `sc_v810.js` (vehículos, fuego, láser), `sc_calleD.js` (captura de una parada con adornos).
