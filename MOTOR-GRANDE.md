@@ -35,3 +35,23 @@ Mapa real: ~3280 × 1902 vóxeles. Guardarlo todo como hoy ocuparía cientos de 
 - Teléfono simulado: calle 92 FPS, nuclear 36. Pruebas: `MAPA=1` en shot.py/fps.py/perfil.py, escenario `sc_real.js`.
 - Falta: gente y tráfico por las calles reales, tuberías, postes, agua de verdad en caño y laguna, puertas e interiores,
   techos de edificios girados, quitar el menú "catedral" viejo, alturas reales.
+
+## Rendimiento máximo (14/12, sin publicar)
+- El freno en teléfono es el costo por objeto de three.js. Dibujos por cuadro 167 → 72:
+  zonas juntas (`grMerge/grSplit/grStep`, 2×2 columnas que llevan 2 s sin cambios = 1 malla; se separan al cambiar;
+  las mallas de los trozos se guardan para que separar no dé tirón), vehículos y arma en mano unidos (`bake`), nubes instanciadas.
+- Teléfono simulado (THR=4): vieja calle ~65→85, tras explosión ~65→75, nuclear ~25→30; real calle 92→130, nuclear 36→70.
+- `sc_calls.js` cuenta dibujos y prueba que una zona se separa y se vuelve a juntar.
+
+## Ciudad real completa (14/12, sin publicar)
+- Solo mapa real (`?mapa=vieja` abre la vieja). Suelo `LOTE` (asfalto) en todo; verde solo en parques/grama/canchas grandes.
+- Parque La Federación al 70 %, Jardín Botánico solo x<150 m; lo liberado (`FREE`) se llena con terrenos y edificios nuevos.
+- Pisos reales de OSM (`l` en ciudad.json); Los Marqueses = 2 torres de 12 pisos; ~7 % de edificios medianos con 5–9 pisos.
+- Minimapa (`mmBuild/mmDraw`): gira con la mirada, nombres de calles, calle actual; al tocarlo, ciudad completa.
+- Postes con cables y farola (calles) y farolas dobles (avenidas, `lampM`); rejas en ventanas de planta baja de casas.
+- Día/noche (`dayNight`, 10+10 min, sol a saltos de 5°): ventanas encendidas (trozos y cajas lejanas), charcos de luz, estrellas, faros.
+- Armas: Mazo, M4, Escopeta, C4, Lanzacohetes, Nuclear, Láser.
+- Autos manejables (`AUTOP`, `updCar`): Tacoma blindada, Yaris, Arauca turbo. Choques, abolladuras (`dent`), humo/fuego, explotan y reaparecen.
+- Tráfico (`traffic`, red `RGN/RGE`): 14 autos por carril derecho; frenan y dan la vuelta ante huecos/escombros; física al ser golpeados.
+- Gente (56) alrededor del jugador, en aceras; se recicla al alejarse.
+- Teléfono simulado: calle ~110 FPS, explosión ~75, nuclear sobre edificios ~30. Prueba larga `sc_estab.js` sin errores.

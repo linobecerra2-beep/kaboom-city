@@ -20,7 +20,7 @@ for e in d['elements']:
     if 'highway' in t and t['highway'] in ANCHO:
         calles.append({'t': t['highway'], 'w': ANCHO[t['highway']], 'n': t.get('name', ''), 'p': flat})
     elif 'waterway' in t: rios.append({'w': 6, 'p': flat})
-    elif 'building' in t: edif.append({'p': flat[:-2], 'f': 'osm', 'n': t.get('name', '')})
+    elif 'building' in t: edif.append({'p': flat[:-2], 'f': 'osm', 'n': t.get('name', ''), 'l': int(float(t.get('building:levels', '0') or 0))})
     else:
         for k, v in AREA:
             if t.get(k) == v: areas.append({'t': AREA[(k, v)], 'n': t.get('name', ''), 'p': flat[:-2]}); break
