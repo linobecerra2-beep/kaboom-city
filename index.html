@@ -181,7 +181,7 @@ input[type=range]{width:200px;accent-color:#ffcf3f;height:40px}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
-const KB_VER='v8.04';try{fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(v=>{v=(v||'').trim();if(v&&v!==KB_VER){const u=new URL(location.href);if(u.searchParams.get('v')!==v){u.searchParams.set('v',v);location.replace(u.href)}}}).catch(()=>{})}catch(e){}
+const KB_VER='v8.05';try{fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(v=>{v=(v||'').trim();if(v&&v!==KB_VER){const u=new URL(location.href);if(u.searchParams.get('v')!==v){u.searchParams.set('v',v);location.replace(u.href)}}}).catch(()=>{})}catch(e){}
 
 {
 'use strict';
@@ -194,11 +194,14 @@ const pick=a=>a[rnd()*a.length|0];
 /* El mundo va de la roca madre (y=0) hacia arriba: UG vóxeles de subsuelo (32 m), 3 capas de calle y lo construido.
    Se guarda por trozos de 32³ que solo existen si algo se construyó o se rompió; el subsuelo sin tocar se calcula
    (capas de tierra) y el cielo vacío no ocupa memoria. Índice i = lx | lz<<5 | ly<<10 | cx<<15 | cz<<20 | cy<<25. */
-const S=.5,GX=576,GZ=576,GY=256,GXZ=GX*GZ,UG=64,L0=UG+3,GH=L0*S,WM=GX*S,UGC=UG>>5;
-const CH=32,NCX=GX/CH,NCZ=GZ/CH,NCY=GY/CH,NCH=1024*NCY;
+const S=.5,GX=576,GZ=576,GY=256,GXZ=GX*GZ,UG=64,L0=UG+3,GH=L0*S,WM=GX*S,UGC=UG>>5,PGC=(L0+31)>>5;
+const CH=32,NCX=GX/CH,NCZ=GZ/CH,NCY=GY/CH;
+// número de trozo: cx (7 bits) | cz (6 bits) | cy (3 bits) → mundo de hasta 4096 × 2048 vóxeles (2 × 1 km)
+const CXB=7,CZB=6,CZS=CXB,CYS=CXB+CZB,CXM=(1<<CXB)-1,CZM=(1<<CZB)-1,NCH=1<<(CYS+3),IYS=15+CYS;
+const ckId=(cx,cy,cz)=>cx|(cz<<CZS)|(cy<<CYS),cX=c=>c&CXM,cZ=c=>(c>>CZS)&CZM,cY=c=>c>>CYS;
 const CK=new Array(NCH).fill(null),ccnt=new Int32Array(NCH);
-const ix=(x,y,z)=>(x&31)|((z&31)<<5)|((y&31)<<10)|((x>>5)<<15)|((z>>5)<<20)|((y>>5)<<25);
-const iX=i=>(((i>>>15)&31)<<5)|(i&31),iZ=i=>(((i>>>20)&31)<<5)|((i>>>5)&31),iY=i=>((i>>>25)<<5)|((i>>>10)&31),iC=i=>iX(i)+iZ(i)*GX;
+const ix=(x,y,z)=>(x&31)|((z&31)<<5)|((y&31)<<10)|(((x>>5)|((z>>5)<<CZS)|((y>>5)<<CYS))<<15);
+const iX=i=>(((i>>>15)&CXM)<<5)|(i&31),iZ=i=>(((i>>>(15+CZS))&CZM)<<5)|((i>>>5)&31),iY=i=>((i>>>IYS)<<5)|((i>>>10)&31),iC=i=>iX(i)+iZ(i)*GX;
 const bldCol=new Uint16Array(GXZ),rub=new Float32Array(GXZ),rubB=new Float32Array(GXZ);
 const MATC=new Float32Array(768),MATHP=new Uint8Array(256),MATF=new Uint8Array(256),MATR=new Float32Array(256).fill(1);let nMat=0;const matMap=new Map();
 const F_GLASS=1,F_LOOSE=2,F_GROUND=4,F_FUEL=8,F_FURN=16,F_OIL=32;
@@ -222,9 +225,9 @@ const HW=['#f3e3c3','#f1c27d','#e8a87c','#f6d55c','#a8d5ba','#9ec9e2','#e7a9a0',
 const CWL=['#e8e4dc','#d6d0c4','#c7d3da','#f0e6d2','#c9c2b0','#dfe6e9','#e6d5b8'];
 // subsuelo sin tocar: capas con bordes ondulados (SO1, SO2 por columna) y bolsas de petróleo (PCK, por trozo)
 const SO1=new Int8Array(GXZ),SO2=new Int8Array(GXZ),PCK=new Array(NCH).fill(null);
-function strat(x,y,z){if(y<2)return BEDROCK;const c=x+z*GX,d=UG-1-y,a=SO1[c],b=SO2[c];
+function strat(x,y,z){if(y>=UG)return y>=L0?0:y===L0-1?gTop(x,z):y===L0-2?gSub(x,z):DIRT;if(y<2)return BEDROCK;const c=x+z*GX,d=UG-1-y,a=SO1[c],b=SO2[c];
   if(d<3+a)return DIRT;if(d<8+a)return CLAY;if(d<14+b)return GRAV2;
-  if(d>=16&&d<46){const L=PCK[(x>>5)|((z>>5)<<5)|((y>>5)<<10)];if(L)for(let k=0;k<L.length;k++){const p=L[k],dx=(x-p[0])/p[3],dy=(y-p[1])/p[4],dz=(z-p[2])/p[3];if(dx*dx+dy*dy+dz*dz<1)return OIL}}
+  if(d>=16&&d<46){const L=PCK[ckId(x>>5,y>>5,z>>5)];if(L)for(let k=0;k<L.length;k++){const p=L[k],dx=(x-p[0])/p[3],dy=(y-p[1])/p[4],dz=(z-p[2])/p[3];if(dx*dx+dy*dy+dz*dz<1)return OIL}}
   if(d<30+b)return ROCK;if(d<46+a)return HARD;return HOT}
 function genStrata(){for(let z=0;z<GZ;z++)for(let x=0;x<GX;x++){const c=x+z*GX;
     SO1[c]=Math.round(1.3*Math.sin(x*.043+1.7)*Math.cos(z*.037)+.8*Math.sin((x+z)*.11)+.4*Math.sin(x*.29-z*.23));
@@ -232,12 +235,12 @@ function genStrata(){for(let z=0;z<GZ;z++)for(let x=0;x<GX;x++){const c=x+z*GX;
   PCK.fill(null);const n=Math.round(GXZ/4200);
   for(let k=0;k<n;k++){const p=[4+rnd()*(GX-8),UG-1-(18+rnd()*24),4+rnd()*(GZ-8),4+rnd()*6,2+rnd()*2.5];
     for(let cy=Math.max(0,(p[1]-p[4])>>5);cy<=Math.min(UGC-1,(p[1]+p[4])>>5);cy++)for(let cz=Math.max(0,(p[2]-p[3])>>5);cz<=Math.min(NCZ-1,(p[2]+p[3])>>5);cz++)
-      for(let cx=Math.max(0,(p[0]-p[3])>>5);cx<=Math.min(NCX-1,(p[0]+p[3])>>5);cx++){const ci=cx|(cz<<5)|(cy<<10);(PCK[ci]||(PCK[ci]=[])).push(p)}}}
-const gv=i=>{const c=CK[i>>>15];return c?c[i&32767]:(i>>>25)<UGC?strat(iX(i),iY(i),iZ(i)):0};
-const vget=(x,y,z)=>{if(y>=GY)return 0;if(x<0||z<0||x>=GX||z>=GZ)return y<L0?1:0;if(y<0)return BEDROCK;const c=CK[(x>>5)|((z>>5)<<5)|((y>>5)<<10)];return c?c[(x&31)|((z&31)<<5)|((y&31)<<10)]:y<UG?strat(x,y,z):0};
+      for(let cx=Math.max(0,(p[0]-p[3])>>5);cx<=Math.min(NCX-1,(p[0]+p[3])>>5);cx++){const ci=ckId(cx,cy,cz);(PCK[ci]||(PCK[ci]=[])).push(p)}}}
+const gv=i=>{const c=CK[i>>>15];return c?c[i&32767]:(i>>>IYS)<PGC?strat(iX(i),iY(i),iZ(i)):0};
+const vget=(x,y,z)=>{if(y>=GY)return 0;if(x<0||z<0||x>=GX||z>=GZ)return y<L0?1:0;if(y<0)return BEDROCK;const c=CK[ckId(x>>5,y>>5,z>>5)];return c?c[(x&31)|((z&31)<<5)|((y&31)<<10)]:y<L0?strat(x,y,z):0};
 // un trozo se crea la primera vez que algo cambia en él (el del subsuelo nace con sus capas)
-function matCK(ci){const c=new Uint8Array(32768),cy=ci>>10;if(cy<UGC){const ox=(ci&31)<<5,oz=((ci>>5)&31)<<5,oy=cy<<5;let l=0;for(let y=0;y<32;y++)for(let z=0;z<32;z++)for(let x=0;x<32;x++)c[l++]=strat(ox+x,oy+y,oz+z)}CK[ci]=c;return c}
-function setV(i,m){const ci=i>>>15;let c=CK[ci];if(!c){if(!m&&(ci>>10)>=UGC)return;c=matCK(ci)}const l=i&32767,o=c[l];if(o===m)return;c[l]=m;if(!o)ccnt[ci]++;else if(!m)ccnt[ci]--}
+function matCK(ci){const c=new Uint8Array(32768),cy=cY(ci);if(cy<PGC){const ox=cX(ci)<<5,oz=cZ(ci)<<5,oy=cy<<5;let l=0;for(let y=0;y<32;y++)for(let z=0;z<32;z++)for(let x=0;x<32;x++)c[l++]=strat(ox+x,oy+y,oz+z)}CK[ci]=c;return c}
+function setV(i,m){const ci=i>>>15;let c=CK[ci];if(!c){if(!m&&cY(ci)>=PGC)return;c=matCK(ci)}const l=i&32767,o=c[l];if(o===m)return;c[l]=m;if(!o)ccnt[ci]++;else if(!m)ccnt[ci]--}
 const solidW=(x,y,z)=>vget(Math.floor(x*2),Math.floor(y*2),Math.floor(z*2))!==0;
 const rubAt=(x,z,y)=>{const vx=Math.floor(x*2),vz=Math.floor(z*2);if(vx<0||vz<0||vx>=GX||vz>=GZ)return -1e9;const c=vx+vz*GX,r=rub[c];return r===0||(y!==undefined&&y<rubB[c]-.3)?-1e9:r};
 function colTop(x,z,fy){const vx=Math.floor(x*2),vz=Math.floor(z*2);let y=Math.min(GY-1,Math.floor(fy*2));for(;y>=0;y--)if(vget(vx,y,vz))break;const t=(y+1)*S,r=rubAt(x,z,fy);return r>t&&r<fy+1?r:t}
@@ -258,9 +261,9 @@ function hitBox(px,py,pz,r,h){
 // zonas (chunks) de 32 vóxeles: el mismo número sirve para la memoria y para la malla
 // dirtyP: lo que el jugador acaba de romper (va primero); dirtyL: lo que falta de la carga inicial
 const cdirty=new Uint8Array(NCH),dirtyL=[],dirtyP=[];let dHead2=0,meshReady=false;
-const chunkOf=(x,y,z)=>(x>>5)|((z>>5)<<5)|((y>>5)<<10);
-function mdc(cx,cy,cz){if(cx<0||cy<0||cz<0||cx>=NCX||cy>=NCY||cz>=NCZ)return;const c=cx|(cz<<5)|(cy<<10);if(meshReady){if(cdirty[c]!==2){cdirty[c]=2;dirtyP.push(c)}}else if(!cdirty[c]){cdirty[c]=1;dirtyL.push(c)}}
-function markDirty(x,y,z){const cx=x>>5,cy=y>>5,cz=z>>5;mdc(cx,cy,cz);const a=x&31,b=y&31,c=z&31;if(a===0)mdc(cx-1,cy,cz);else if(a===31)mdc(cx+1,cy,cz);if(b===0)mdc(cx,cy-1,cz);else if(b===31)mdc(cx,cy+1,cz);if(c===0)mdc(cx,cy,cz-1);else if(c===31)mdc(cx,cy,cz+1)}
+const chunkOf=(x,y,z)=>ckId(x>>5,y>>5,z>>5);
+function mdc(cx,cy,cz){if(cx<0||cy<0||cz<0||cx>=NCX||cy>=NCY||cz>=NCZ)return;const c=ckId(cx,cy,cz);if(meshReady){if(cdirty[c]!==2){cdirty[c]=2;dirtyP.push(c)}}else if(!cdirty[c]){cdirty[c]=1;dirtyL.push(c)}}
+function markDirty(x,y,z){if(y>=L0&&x>=0&&z>=0&&x<GX&&z<GZ){const b=bldCol[x+z*GX];if(b)BLDD.add(b)}const cx=x>>5,cy=y>>5,cz=z>>5;mdc(cx,cy,cz);const a=x&31,b=y&31,c=z&31;if(a===0)mdc(cx-1,cy,cz);else if(a===31)mdc(cx+1,cy,cz);if(b===0)mdc(cx,cy-1,cz);else if(b===31)mdc(cx,cy+1,cz);if(c===0)mdc(cx,cy,cz-1);else if(c===31)mdc(cx,cy,cz+1)}
 let CUR=0;const BLD=[null];
 function put(x,y,z,m){
   if(x<0||z<0||y<0||x>=GX||z>=GZ||y>=GY)return;const i=ix(x,y,z),o=gv(i);if(o===m)return;
@@ -368,6 +371,17 @@ sky.renderOrder=-1;scene.add(sky);
  for(let c=0;c<20;c++){const a=rnd()*PI*2,r=150+rnd()*400,cx=WM/2+Math.cos(a)*r,cz=WM/2+Math.sin(a)*r,cy=110+rnd()*50;for(let k=0;k<8;k++){o.position.set(cx+(rnd()-.5)*50,cy+rnd()*10,cz+(rnd()-.5)*30);const s=10+rnd()*14;o.scale.set(s*1.3,s*.75,s);o.updateMatrix();cl.setMatrixAt(n++,o.matrix)}}scene.add(cl)}
 {const gm=new THREE.MeshLambertMaterial({color:lin('#5b7d43')}),B=1500;
  for(const [x,z,w,d] of[[WM/2,-B/2,B*2,B],[WM/2,WM+B/2,B*2,B],[-B/2,WM/2,B,WM],[WM+B/2,WM/2,B,WM]]){const m=new THREE.Mesh(new THREE.PlaneGeometry(w,d),gm);m.rotation.x=-PI/2;m.position.set(x,GH,z);m.receiveShadow=true;scene.add(m)}}
+// silueta de ciudad fuera del mapa (de 120 a 750 m del borde): cajas sin luz con el tono de la bruma, una sola llamada.
+// Da la idea de que la ciudad sigue (y de que el mapa crecerá).
+{let sd=91;const r1=()=>(sd=(sd*16807)%2147483647)/2147483647,WZ=GZ*S,N=1800,hz=lin(HOR),T1=new THREE.Color(),o=new THREE.Object3D();
+ const sm=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1).translate(0,.5,0),new THREE.MeshBasicMaterial({fog:false}),N);sm.frustumCulled=false;sm.castShadow=sm.receiveShadow=false;
+ const tones=['#8d949a','#9aa0a3','#a59a8c','#7f878e','#b0aaa0'].map(h=>lin(h));let n=0;
+ for(let g=0;g<6000&&n<N;g++){const a=r1()*PI*2,ed=120+Math.pow(r1(),.7)*630,cx=WM/2,cz=WZ/2,hx=WM/2+ed,hz2=WZ/2+ed;
+   const x=cx+Math.cos(a)*hx,z=cz+Math.sin(a)*hz2;if(x>-120&&x<WM+120&&z>-120&&z<WZ+120)continue;
+   const t=(ed-120)/630,tall=r1()<.07+(t<.5?.05:0),h=tall?18+r1()*34:3.5+r1()*7,w=tall?10+r1()*14:8+r1()*16,d=tall?10+r1()*14:8+r1()*16;
+   o.position.set(x,GH-.2,z);o.rotation.y=(r1()<.7?0:r1()*.5)+Math.atan2(x-cx,z-cz)*0;o.scale.set(w,h,d);o.updateMatrix();sm.setMatrixAt(n,o.matrix);
+   T1.copy(tones[(r1()*tones.length)|0]).lerp(hz,.5+.42*t+r1()*.04);sm.setColorAt(n,T1);n++}
+ sm.count=n;scene.add(sm)}
 
 // material de superficies lisas (estilo piezas): textura por tipo de material, sin cuadrícula de bloques
 const MATK=new Uint8Array(256);
@@ -431,12 +445,12 @@ function fillPB(ox,oy,oz){
   for(let y=-1;y<=CH;y++){const gy=oy+y;for(let z=-1;z<=CH;z++){const gz=oz+z,off=(z+1)*PD+(y+1)*PD*PD;
     if(gy<0||gy>=GY||gz<0||gz>=GZ){PB.fill(gy<0?1:(gy<GY&&gy<L0)?1:0,off,off+PD);continue}
     // los 32 del centro vienen seguidos del mismo trozo; los 2 bordes, de los vecinos
-    const ck=CK[(ox>>5)|((gz>>5)<<5)|((gy>>5)<<10)],ro=((gz&31)<<5)|((gy&31)<<10);
-    if(ck)PB.set(ck.subarray(ro,ro+CH),off+1);else if(gy<UG)for(let x=0;x<CH;x++)PB[off+x+1]=strat(ox+x,gy,gz);else PB.fill(0,off+1,off+CH+1);
+    const ck=CK[ckId(ox>>5,gy>>5,gz>>5)],ro=((gz&31)<<5)|((gy&31)<<10);
+    if(ck)PB.set(ck.subarray(ro,ro+CH),off+1);else if(gy<L0)for(let x=0;x<CH;x++)PB[off+x+1]=strat(ox+x,gy,gz);else PB.fill(0,off+1,off+CH+1);
     PB[off]=vget(ox-1,gy,gz);PB[off+CH+1]=vget(ox+CH,gy,gz)}}
 }
 function meshChunk(ci){
-  const cx=ci&31,cz=(ci>>5)&31,cy=ci>>10,ox=cx*CH,oy=cy*CH,oz=cz*CH;let nq=0;
+  const cx=cX(ci),cz=cZ(ci),cy=cY(ci),ox=cx*CH,oy=cy*CH,oz=cz*CH;let nq=0;
   if(ccnt[ci]>0){
     fillPB(ox,oy,oz);if(SUB.size)subClear(cx,cy,cz,ox,oy,oz);
     for(let d=0;d<3;d++){
@@ -664,9 +678,58 @@ function updTraffic(dt){let su=false,pu=false;
 let mcT=1,mcW=0;
 function remesh(budget){const t0=performance.now();let tn=0,n=0;const fit=()=>{const e=performance.now()-t0;return e+mcT*.7<budget||(n===0&&mcW>=3)};
 
-  while(dirtyP.length&&fit()){const c=dirtyP.shift();cdirty[c]=0;const a=performance.now();meshChunk(c);mcT+=(performance.now()-a-mcT)*.2;n++}
-  while(dHead2<dirtyL.length&&fit()){const c=dirtyL[dHead2++];if(cdirty[c]===2)continue;cdirty[c]=0;const a=performance.now();meshChunk(c);mcT+=(performance.now()-a-mcT)*.2;n++}
+  while(dirtyP.length&&fit()){const c=dirtyP.shift();cdirty[c]=0;if(lodM&&!COLIN[c&COLM]){WASM[c]=1;continue}const a=performance.now();meshChunk(c);mcT+=(performance.now()-a-mcT)*.2;n++}
+  while(dHead2<dirtyL.length&&fit()){const c=dirtyL[dHead2++];if(cdirty[c]===2)continue;cdirty[c]=0;if(lodM&&!COLIN[c&COLM]){WASM[c]=1;continue}const a=performance.now();meshChunk(c);mcT+=(performance.now()-a-mcT)*.2;n++}
   mcW=n||(dHead2>=dirtyL.length&&!dirtyP.length)?0:mcW+1;if(dHead2>=dirtyL.length){dirtyL.length=0;dHead2=0}}
+
+/* ================= CERCA EN DETALLE, LEJOS SIMPLE =================
+   Solo las columnas de trozos (16 × 16 m) a menos de LDR metros tienen malla de vóxeles. Más lejos: el suelo es una
+   malla plana con textura (1 px por metro) y cada edificio, una caja de su huella y altura. Un edificio que toca la
+   zona cercana entra entero (sin huecos). Al alejarse, las mallas se sueltan; lo roto sigue guardado en CK. */
+const NCOL=1<<(CXB+CZB),COLM=NCOL-1,COLIN=new Uint8Array(NCOL),WANT=new Uint8Array(NCOL),WASM=new Uint8Array(NCH);
+let LDR=150,LDRF=0,lodT=0,CB=null;const LODB=[],BLDD=new Set();
+const lodMat=new THREE.MeshLambertMaterial({vertexColors:false}),lodBox=new THREE.BoxGeometry(1,1,1).translate(0,.5,0);
+let lodM=null,gfM=null;const M4=new THREE.Matrix4();
+function lodBuild(){
+  if(lodM){scene.remove(lodM);lodM.dispose()}LODB.length=0;CB=new Array(NCOL);
+  for(let id=1;id<BLD.length;id++){const b=BLD[id];if(b.y1-L0<5)continue;
+    let col=null;const zm=(b.z0+b.z1)>>1;for(let x=b.x0;x<b.x1&&!col;x++)for(let y=L0+2;y<L0+6&&!col;y++){const m=vget(x,y,zm);if(m&&!(MATF[m]&(F_GLASS|F_FURN)))col=m}
+    const k=LODB.length;LODB.push({id,top:b.y1,c:col||CONC,cols:[]});
+    for(let cz=b.z0>>5;cz<=(b.z1-1)>>5;cz++)for(let cx=b.x0>>5;cx<=(b.x1-1)>>5;cx++){const c=cx|(cz<<CZS);LODB[k].cols.push(c);(CB[c]||(CB[c]=[])).push(k)}}
+  lodM=new THREE.InstancedMesh(lodBox,lodMat,Math.max(1,LODB.length));lodM.castShadow=lodM.receiveShadow=false;lodM.frustumCulled=false;
+  const TC=new THREE.Color();for(let k=0;k<LODB.length;k++){const m=LODB[k].c;lodM.setColorAt(k,TC.setRGB(MATC[m*3],MATC[m*3+1],MATC[m*3+2]));boxSet(k)}
+  scene.add(lodM);gfBuild();COLIN.fill(0);WASM.fill(0);BLDD.clear()}
+function boxSet(k){const L=LODB[k],b=BLD[L.id];let on=L.top>L0+1;for(const c of L.cols)if(COLIN[c]){on=false;break}
+  if(on){M4.makeScale((b.x1-b.x0)*S,(L.top-L0+1)*S,(b.z1-b.z0)*S);M4.setPosition((b.x0+b.x1)*S/2,GH,(b.z0+b.z1)*S/2);lodM.setMatrixAt(k,M4)}else lodM.setMatrixAt(k,ZERO);lodM.instanceMatrix.needsUpdate=true}
+// altura actual de un edificio roto (se mira cada 2 vóxeles de su huella)
+function bldTop(b){let t=0;for(let z=b.z0;z<b.z1;z+=2)for(let x=b.x0;x<b.x1;x+=2){if(x>=GX||z>=GZ)continue;for(let y=Math.max(t+1,L0);y<=b.y1;y++)if(vget(x,y,z)&&!(MATF[vget(x,y,z)]&F_LOOSE))t=y}return t}
+function gfBuild(){
+  if(gfM){scene.remove(gfM);gfM.geometry.dispose();gfM.material.map.dispose()}
+  const TW=GX>>1,TH=GZ>>1,d=new Uint8Array(TW*TH*4),g=v=>Math.round(Math.pow(v,1/2.2)*255);
+  for(let z=0;z<TH;z++)for(let x=0;x<TW;x++){const m=gv(ix(x*2,L0-1,z*2))||gTop(x*2,z*2),o=(x+z*TW)*4;d[o]=g(MATC[m*3]);d[o+1]=g(MATC[m*3+1]);d[o+2]=g(MATC[m*3+2]);d[o+3]=255}
+  const tx=new THREE.DataTexture(d,TW,TH,THREE.RGBAFormat);tx.encoding=THREE.sRGBEncoding;tx.magFilter=THREE.NearestFilter;tx.needsUpdate=true;
+  const n=NCX*NCZ,pos=new Float32Array(n*12),uv=new Float32Array(n*8);
+  for(let cz=0;cz<NCZ;cz++)for(let cx=0;cx<NCX;cx++){const q=cx+cz*NCX,x0=cx*16,x1=x0+16,z0=cz*16,z1=z0+16;
+    pos.set([x0,GH,z0,x0,GH,z1,x1,GH,z1,x1,GH,z0],q*12);uv.set([x0/WM,z0/(GZ*S),x0/WM,z1/(GZ*S),x1/WM,z1/(GZ*S),x1/WM,z0/(GZ*S)],q*8)}
+  const ge=new THREE.BufferGeometry();ge.setAttribute('position',new THREE.BufferAttribute(pos,3));ge.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+  ge.setAttribute('normal',new THREE.BufferAttribute(new Float32Array(n*12).map((v,i)=>i%3===1?1:0),3));ge.setIndex(new THREE.BufferAttribute(new Uint32Array(n*6),1));
+  gfM=new THREE.Mesh(ge,new THREE.MeshLambertMaterial({map:tx}));gfM.frustumCulled=false;gfM.receiveShadow=false;scene.add(gfM)}
+function gfIndex(){const ia=gfM.geometry.index.array;let k=0;
+  for(let cz=0;cz<NCZ;cz++)for(let cx=0;cx<NCX;cx++){if(COLIN[cx|(cz<<CZS)])continue;const v=(cx+cz*NCX)*4;ia[k++]=v;ia[k++]=v+1;ia[k++]=v+2;ia[k++]=v;ia[k++]=v+2;ia[k++]=v+3}
+  gfM.geometry.setDrawRange(0,k);gfM.geometry.index.needsUpdate=true}
+function colOut(col){for(let cy=0;cy<NCY;cy++){const c=col|(cy<<CYS),m=chunks[c];if(m){scene.remove(m);m.geometry.dispose();chunks[c]=null;WASM[c]=1}}}
+function colIn(col){for(let cy=0;cy<NCY;cy++){const c=col|(cy<<CYS);if(chunks[c]||cdirty[c])continue;if((cy>=UGC&&ccnt[c]>0)||WASM[c]){WASM[c]=0;cdirty[c]=1;dirtyL.push(c)}}}
+// q=true: pone en cola lo que entra y suelta lo que sale; false: solo marca (carga inicial)
+function lodSet(px,pz,q){
+  WANT.fill(0);const R2=COLIN;let ch=false;
+  for(let cz=0;cz<NCZ;cz++)for(let cx=0;cx<NCX;cx++){const c=cx|(cz<<CZS),d=Math.hypot(cx*16+8-px,cz*16+8-pz);if(d<LDR||(R2[c]&&d<LDR+20))WANT[c]=1}
+  for(let cz=0;cz<NCZ;cz++)for(let cx=0;cx<NCX;cx++){const c=cx|(cz<<CZS);if(WANT[c]===1&&CB&&CB[c])for(const k of CB[c])for(const o of LODB[k].cols)if(!WANT[o])WANT[o]=2}
+  const bs=new Set();
+  for(let cz=0;cz<NCZ;cz++)for(let cx=0;cx<NCX;cx++){const c=cx|(cz<<CZS),w=WANT[c]?1:0;if(w===COLIN[c])continue;COLIN[c]=w;ch=true;if(q){if(w)colIn(c);else colOut(c)}if(CB&&CB[c])for(const k of CB[c])bs.add(k)}
+  for(const k of bs){const L=LODB[k];if(BLDD.has(L.id)){BLDD.delete(L.id);L.top=bldTop(BLD[L.id])}boxSet(k)}
+  if(ch)gfIndex();return ch}
+function lodUpdate(dt){lodT-=dt;if(lodT>0||!lodM)return;lodT=.3;const p=state==='play'?camera.position:SPAWN;
+  LDR=LDRF||150+Math.min(150,Math.max(0,(state==='play'?camera.position.y:GH)-GH-20)*.6);lodSet(p.x,p.z,true)}
 
 /* ================= TRAZADO INSPIRADO EN BARINAS ================= */
 const SWD=[10,10,10,16,10,10,10],BL=35,ST=[],BK=[];
@@ -685,15 +748,12 @@ function streetTop(k,across,along,len){
   if(k===3){if(ad<1.5)return GRASS;if(ad<1.8)return WALK;if(Math.abs(ad-5)<.26&&(along%6)<3)return LINEW;return ASPH}
   if(ad<.26&&(along%5)<2.5)return LINEY;return ASPH;
 }
-function ground(){
-  for(let vz=0;vz<GZ;vz++)for(let vx=0;vx<GX;vx++){
-    const tx=AX_T[vx],tz=AX_T[vz];let top=GRASS,sub=DIRT;
-    if(tx===1||tz===1){top=ASPH;sub=GRAVEL;if(tx===1&&tz===2)top=streetTop(AX_K[vx],AX_L[vx],AX_L[vz],BL);else if(tz===1&&tx===2)top=streetTop(AX_K[vz],AX_L[vz],AX_L[vx],BL)}
-    else if(tx===2&&tz===2){const lx=AX_L[vx],lz=AX_L[vz];top=(lx<2.5||lz<2.5||lx>BL-2.5||lz>BL-2.5)?(((vx>>1)+(vz>>1))%2?WALK:WALK2):GRASS}
-    else top=GRASS;
-    put(vx,L0-3,vz,DIRT);put(vx,L0-2,vz,sub);put(vx,L0-1,vz,top);
-  }
-}
+// superficie (3 capas) calculada al momento: no ocupa memoria hasta que algo la cambia
+function gTop(vx,vz){const tx=AX_T[vx],tz=AX_T[vz];
+  if(tx===1||tz===1){if(tx===1&&tz===2)return streetTop(AX_K[vx],AX_L[vx],AX_L[vz],BL);if(tz===1&&tx===2)return streetTop(AX_K[vz],AX_L[vz],AX_L[vx],BL);return ASPH}
+  if(tx===2&&tz===2){const lx=AX_L[vx],lz=AX_L[vz];return(lx<2.5||lz<2.5||lx>BL-2.5||lz>BL-2.5)?(((vx>>1)+(vz>>1))%2?WALK:WALK2):GRASS}
+  return GRASS}
+const gSub=(vx,vz)=>AX_T[vx]===1||AX_T[vz]===1?GRAVEL:DIRT;
 function newB(x0,z0,x1,z1){const id=BLD.length;BLD.push({x0,z0,x1,z1,y1:0,g0:0});for(let z=z0;z<z1;z++)for(let x=x0;x<x1;x++)if(x>=0&&z>=0&&x<GX&&z<GZ&&!bldCol[x+z*GX])bldCol[x+z*GX]=id;CUR=id;return id}
 function mapper(wx0,wz0,fw,dp,front){
   return(lx,ly,lz,m)=>{let x,z;if(front===0){x=wx0+lx;z=wz0+lz}else if(front===1){x=wx0+fw-1-lx;z=wz0+dp-1-lz}else if(front===2){x=wx0+lz;z=wz0+fw-1-lx}else{x=wx0+dp-1-lz;z=wz0+lx}put(x,ly,z,m)}}
@@ -935,7 +995,7 @@ function genBlocks(){
     cars.push({x,z,rot:(vert?0:PI/2)+(rnd()<.5?PI:0),alive:1,hp:6,boom:0,t:rnd()<.3?1:0,c:pick(['#f2f2f2','#b8bcc2','#222326','#9e1b1b','#1f3f7a','#cbb994','#2f5d3a','#e6e6e6','#7a7d82'])})}
 }
 let totalV=1,aliveV=0;
-function countAlive(){let n=0;for(let ci=0;ci<NCH;ci++){const c=CK[ci],y0=(ci>>10)<<5;if(!c||y0+31<L0)continue;for(let l=0;l<32768;l++){const m=c[l];if(m&&!(MATF[m]&F_LOOSE)&&y0+(l>>10)>=L0)n++}}return n}
+function countAlive(){let n=0;for(let ci=0;ci<NCH;ci++){const c=CK[ci],y0=cY(ci)<<5;if(!c||y0+31<L0)continue;for(let l=0;l<32768;l++){const m=c[l];if(m&&!(MATF[m]&F_LOOSE)&&y0+(l>>10)>=L0)n++}}return n}
 
 /* ================= INSTANCIAS: palmas, mangos, carros, postes y cables ================= */
 const dm=new THREE.Object3D();dm.rotation.order='YXZ';
@@ -1458,7 +1518,9 @@ function nuke(x,y,z){vaporPipes(x,z,46);steamOff(x,y,z,60);NUKES.push({x,y,z,j:0
 function updNukes(dt){
   for(let n=NUKES.length-1;n>=0;n--){const k=NUKES[n];k.r+=48*dt;const lim=SH[Math.min(Math.floor(k.r)+1,RMAX+1)],cx=Math.floor(k.x*2),cy=Math.floor(k.y*2),cz=Math.floor(k.z*2);
     while(k.j<lim){const j=k.j++,X=cx+OX[j],Y=cy+OY[j],Z=cz+OZ[j];if(Y<0||Y>=GY||X<0||Z<0||X>=GX||Z>=GZ)continue;const i=ix(X,Y,Z),m=gv(i);if(!m)continue;
-      const dx=X-cx,dy=Y-cy,dz=Z-cz,d=Math.hypot(dx,dy,dz)+.5;if(MATF[m]&F_GROUND&&(!MATR[m]||d>RMAX*.8*Math.max(MATR[m],.6)))continue;const s=(26*(1-d/RMAX)+8)/d;enq(i,dx*s,dy*s*.5+5+rnd()*6,dz*s,.02)}
+      const dx=X-cx,dy=Y-cy,dz=Z-cz,d=Math.hypot(dx,dy,dz)+.5;if(MATF[m]&F_GROUND){if(!MATR[m]||d>RMAX*.8*Math.max(MATR[m],.6))continue;
+        // tierra vaporizada: se borra directo (rápido); un 3 % va por la ruta completa para que salga escombro
+        if(rnd()>.03&&!SUB.has(i)){setV(i,0);markDirty(X,Y,Z);continue}}const s=(26*(1-d/RMAX)+8)/d;enq(i,dx*s,dy*s*.5+5+rnd()*6,dz*s,.02)}
     const rm=k.r*S;
     for(const t of trees)if(t.alive&&Math.hypot(t.x-k.x,t.z-k.z)<rm)killTree(t,k.x,k.z);
     for(const c of cars)if(c.alive&&!c.boom&&Math.hypot(c.x-k.x,c.z-k.z)<rm)c.boom=T+rnd()*.3;
@@ -1766,7 +1828,7 @@ function update(dt){
   if(!P.dead){if(P.veh)vehFire(P.veh,dt);else footFire()}
   if(PROJ.length||NUKES.length)shN=true;updProj(dt);updNukes(dt);processQ();integrity();updCars();updDebris(dt);updFires(dt);updWater(dt);updAmb(dt);updTraffic(dt);updNPC(dt);if(laserM.visible&&T-laserT>.06)laserM.visible=false;updPS(PF,dt);updPS(PSm,dt);
   // re-mallado con el tiempo que sobra del cuadro (lógica + dibujo deben caber en ~16 ms)
-  remesh(Math.max(1,Math.min(dirtyL.length-dHead2+dirtyP.length>30?5:4,12-(performance.now()-FT0)-rCPU)));cull(dt);
+  remesh(Math.max(1,Math.min(dirtyL.length-dHead2+dirtyP.length>30?5:4,12-(performance.now()-FT0)-rCPU)));cull(dt);lodUpdate(dt);
   boomL.intensity*=Math.exp(-dt*6);
   inp.fireP=inp.altP=inp.jumpP=false;
 }
@@ -1785,7 +1847,7 @@ function loop(now){
   if(state!=='play'){const a=now*.00004;camera.position.set(WM/2+Math.cos(a)*150,70,WM/2+Math.sin(a)*150);camera.lookAt(WM/2,8,WM/2);sunFollow(WM/2,WM/2)}
   if(vigA>0){vigA=Math.max(0,vigA-dt*.9);$('vig').style.opacity=vigA}
   if(flashA>0){flashA=Math.max(0,flashA-dt*.5);$('flash').style.opacity=flashA}
-  if(state==='menu')remesh(14);
+  if(state==='menu'){remesh(14);lodUpdate(dt)}
   if(shN&&R.shadowMap.enabled){if(shSkip)shSkip=false;else{R.shadowMap.needsUpdate=true;shN=false;shSkip=QUAL<=1}}
   if(state!=='loading'){const r0=performance.now();R.render(scene,camera);rCPU+=(performance.now()-r0-rCPU)*.1}
   if(raw<.25)dynRes(raw,performance.now()-c0);
@@ -1981,14 +2043,14 @@ $('bPlay').addEventListener('click',()=>{if(!NPCS.length)initNPC();initAudio();s
 
 /* ================= CONSTRUCCIÓN Y CARGA ================= */
 function generate(){
-  CK.fill(null);ccnt.fill(0);for(let ci=0;ci<NCH;ci++)if((ci>>10)<UGC&&(ci&31)<NCX&&((ci>>5)&31)<NCZ)ccnt[ci]=32768;genStrata();
+  CK.fill(null);ccnt.fill(0);for(let ci=0;ci<NCH;ci++)if(cY(ci)<PGC&&cX(ci)<NCX&&cZ(ci)<NCZ)ccnt[ci]=cY(ci)<UGC?32768:1024*(L0-UGC*32);genStrata();
   bldCol.fill(0);rub.fill(0);BLD.length=1;trees=[];cars=[];poles=[];EXP=[];CUR=0;
-  ground();genBlocks();CUR=0;totalV=aliveV=countAlive();placeProps();
+  genBlocks();CUR=0;totalV=aliveV=countAlive();placeProps();lodBuild();
 }
 // carga por cercanía: primero las zonas alrededor de la plaza; el resto sigue armándose mientras juegas
 let LORD=null;
 function loadStep(){
-  if(!LORD){LORD=[];for(let c=0;c<NCH;c++)if(ccnt[c]>0&&(c>>10)>=UGC)LORD.push(c);const d=c=>{const x=(c&31)*16+8-SPAWN.x,z=((c>>5)&31)*16+8-SPAWN.z;return x*x+z*z};LORD.sort((a,b)=>d(a)-d(b))}
+  if(!LORD){lodSet(SPAWN.x,SPAWN.z,false);LORD=[];for(let c=0;c<NCH;c++)if(ccnt[c]>0&&cY(c)>=UGC&&COLIN[c&COLM])LORD.push(c);const d=c=>{const x=cX(c)*16+8-SPAWN.x,z=cZ(c)*16+8-SPAWN.z;return x*x+z*z};LORD.sort((a,b)=>d(a)-d(b))}
   const need=Math.ceil(LORD.length*.65),t0=performance.now();while(loadI<need&&performance.now()-t0<40){meshChunk(LORD[loadI++])}
   $('progF').style.width=(loadI/need*100)+'%';
   if(loadI>=need){for(let k=loadI;k<LORD.length;k++){const c=LORD[k];if(!cdirty[c]){cdirty[c]=1;dirtyL.push(c)}}meshReady=true;state='menu';precomp();const b=$('bPlay');b.disabled=false;b.textContent='Jugar';$('loading').textContent='Lista. Se juega en horizontal.'}}
@@ -2000,8 +2062,8 @@ function rebuild(){
   for(let q=0;q<PSLOT.length;q++)poolDel(q);WID.fill(0);LEAKS.length=0;PIPES.length=0;pipeM.count=0;
   DST.fill(0);DRC.fill(-1);DPI.fill(-1);PILES.clear();debM.count=0;for(let k=0;k<ND;k++)debM.setMatrixAt(k,ZERO);debM.instanceMatrix.needsUpdate=true;
   for(const ps of[PF,PSm]){ps.life.fill(0);ps.size.fill(0);ps.alpha.fill(0);ps.g.attributes.size.needsUpdate=ps.g.attributes.alpha.needsUpdate=true}
-  if(P.veh)exitVeh();meshReady=false;dirtyL.length=0;dirtyP.length=0;dHead2=0;cdirty.fill(0);generate();meshReady=true;initNPC();
-  for(let c=0;c<NCH;c++){if((c&31)>=NCX||((c>>5)&31)>=NCZ)continue;if((c>>10)>=UGC)meshChunk(c);else if(chunks[c]){scene.remove(chunks[c]);chunks[c].geometry.dispose();chunks[c]=null}}
+  if(P.veh)exitVeh();meshReady=false;dirtyL.length=0;dirtyP.length=0;dHead2=0;cdirty.fill(0);generate();lodSet(SPAWN.x,SPAWN.z,false);meshReady=true;initNPC();
+  for(let c=0;c<NCH;c++){if(cX(c)>=NCX||cZ(c)>=NCZ)continue;if(cY(c)>=UGC&&COLIN[c&COLM])meshChunk(c);else if(chunks[c]){scene.remove(chunks[c]);chunks[c].geometry.dispose();chunks[c]=null}}
   VEH.forEach(resetVeh);won=false;started=T;respawn();P.yaw=0;P.pitch=.05;toast('Ciudad reconstruida');
 }
 layout();
@@ -2009,7 +2071,7 @@ $('loading').textContent='Construyendo calles, casas y la catedral…';
 setTimeout(()=>{
   generate();for(const t of['tank','heli','plane','dozer'])mkVeh(t);buildUI();setQual(1);
   $('loading').textContent='Armando la ciudad en 3D…';
-  window.KB={PILES,DPI,DST,DS,remesh,chunksA:()=>chunks,cdirty,dirtyL,G:gv,ix,CK,removeVoxel,GH,L0,UG,strat,PSLOT,WID,cars,trees,PIPES,LEAKS,waterAt,NPCS,npcRay,npcHit,laserFire,SUB,rub,DST,DP,debM,GX,ray,chip,hitscan,R,scene,setQual,meshChunk,NCH,P,explode,nuke,VEH,enterVeh,exitVeh,selW,inp,stick,BLD,get cars(){return cars},get wSel(){return wSel},get T(){return T},get proj(){return PROJ.length},get PJ(){return PROJ},get paused(){return paused},get state(){return state},solidW,colTop:(x,z,y)=>colTop(x,z,y),get alive(){return aliveV},get debris(){let n=0;for(const s of DST)n+=s>0;return n},get chunks(){return chunks.filter(Boolean).length},get tris(){return R.info.render.triangles}};
+  window.KB={lodSet,setLDR:v=>{LDRF=v;lodT=0},LODB,COLIN,PILES,DPI,DST,DS,remesh,chunksA:()=>chunks,cdirty,dirtyL,G:gv,ix,CK,removeVoxel,GH,L0,UG,strat,PSLOT,WID,cars,trees,PIPES,LEAKS,waterAt,NPCS,npcRay,npcHit,laserFire,SUB,rub,DST,DP,debM,GX,ray,chip,hitscan,R,scene,setQual,meshChunk,NCH,P,explode,nuke,VEH,enterVeh,exitVeh,selW,inp,stick,BLD,get cars(){return cars},get wSel(){return wSel},get T(){return T},get proj(){return PROJ.length},get PJ(){return PROJ},get paused(){return paused},get state(){return state},solidW,colTop:(x,z,y)=>colTop(x,z,y),get alive(){return aliveV},get debris(){let n=0;for(const s of DST)n+=s>0;return n},get chunks(){return chunks.filter(Boolean).length},get tris(){return R.info.render.triangles}};
   requestAnimationFrame(loop);
 },30);
 }
