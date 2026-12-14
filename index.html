@@ -161,7 +161,7 @@ input[type=range]{width:200px;accent-color:#ffcf3f;height:40px}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
-const KB_VER='v5.1';try{fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(v=>{v=(v||'').trim();if(v&&v!==KB_VER){const u=new URL(location.href);if(u.searchParams.get('v')!==v){u.searchParams.set('v',v);location.replace(u.href)}}}).catch(()=>{})}catch(e){}
+const KB_VER='v6';try{fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(v=>{v=(v||'').trim();if(v&&v!==KB_VER){const u=new URL(location.href);if(u.searchParams.get('v')!==v){u.searchParams.set('v',v);location.replace(u.href)}}}).catch(()=>{})}catch(e){}
 
 {
 'use strict';
@@ -191,7 +191,7 @@ const CWL=['#e8e4dc','#d6d0c4','#c7d3da','#f0e6d2','#c9c2b0','#dfe6e9','#e6d5b8'
 const vget=(x,y,z)=>y>=GY?0:(x<0||z<0||x>=GX||z>=GZ)?(y<L0?1:0):y<0?((y+.5)*S<DEP[x+z*GX]?DIRT:0):grid[x+z*GX+y*GXZ];
 const depTop=c=>Math.ceil(DEP[c]*2-.5)/2;
 const solidW=(x,y,z)=>vget(Math.floor(x*2),Math.floor(y*2),Math.floor(z*2))!==0;
-const rubAt=(x,z)=>{const vx=Math.floor(x*2),vz=Math.floor(z*2);return(vx>=0&&vz>=0&&vx<GX&&vz<GZ)?rub[vx+vz*GX]:0};
+const rubAt=(x,z)=>{const vx=Math.floor(x*2),vz=Math.floor(z*2);if(vx<0||vz<0||vx>=GX||vz>=GZ)return -1e9;const r=rub[vx+vz*GX];return r===0?-1e9:r};
 function colTop(x,z,fy){const vx=Math.floor(x*2),vz=Math.floor(z*2);let y=Math.min(GY-1,Math.floor(fy*2));for(;y>=0;y--)if(vget(vx,y,vz))break;let t=(y+1)*S;if(y<0)t=(vx>=0&&vz>=0&&vx<GX&&vz<GZ)?depTop(vx+vz*GX):0;const r=rubAt(x,z);return r>t&&r<fy+1?r:t}
 function hitBox(px,py,pz,r,h){
   const x0=Math.floor((px-r)*2),x1=Math.floor((px+r)*2),z0=Math.floor((pz-r)*2),z1=Math.floor((pz+r)*2),y0=Math.floor(py*2+.01),y1=Math.floor((py+h)*2-.01);
@@ -264,7 +264,7 @@ float vn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
   float kt=abs(kn.x)>0.5?kp.z:kp.x;
   float n1=vn(kp*0.9),n2=vn(kp*6.0),n3=h3(floor(kp*28.0));
   float sh=1.0;
-  if(kk<0.5){sh=0.94+0.08*n1+0.04*(n2-0.5)+0.025*(n3-0.5);}
+  if(kk<0.5){sh=0.94+0.08*n1+0.04*(n2-0.5)+0.025*(n3-0.5);if(abs(kn.y)<0.5)sh*=1.0-0.11*smoothstep(0.55,0.95,vn(vec3(kt*2.3,kp.y*0.09,3.0)));}
   else if(kk<1.5){
     vec3 V=normalize(kp-cameraPosition);vec3 Rf=reflect(V,kn);float fr=0.22+0.78*pow(1.0-abs(dot(V,kn)),3.0);
     vec3 sk=mix(skyH,skyZ,clamp(Rf.y*1.4,0.0,1.0));if(Rf.y<0.0)sk=skyH*0.45;
@@ -279,8 +279,19 @@ float vn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
   else if(kk<6.5){sh=0.82+0.25*n1+0.15*(n2-0.5)+0.12*(n3-0.5);diffuseColor.rgb*=vec3(1.0+0.12*(n1-0.5),1.0,1.0-0.1*n1);}
   else if(kk<7.5){sh=0.85+0.15*sin(kt*30.0+n1*6.0);}
   else if(kk<8.5){sh=0.75+0.3*n2+0.15*(n3-0.5);}
+  else if(kk>9.5){vec3 q=kp;float wp=vn(q*0.23)*2.2+vn(q*0.9)*0.6;float d=1.5-q.y+wp;
+    vec3 c=mix(vec3(.10,.055,.028),vec3(.19,.095,.04),smoothstep(1.2,2.4,d));c=mix(c,vec3(.38,.16,.05),smoothstep(3.5,5.5,d));
+    c=mix(c,vec3(.26,.22,.17),smoothstep(14.0,18.0,d));c=mix(c,vec3(.095,.087,.076),smoothstep(42.0,48.0,d));c=mix(c,vec3(.042,.033,.03),smoothstep(82.0,88.0,d));
+    c*=0.88+0.16*(sin(d*5.0+vn(q*1.7)*3.0)*0.5+0.5);
+    c*=0.8+0.24*vn(q*7.0)+0.14*(vn(q*23.0)-0.5)+0.12*(h3(floor(q*40.0))-0.5);
+    vec3 pc=floor(q*2.6),pf=fract(q*2.6)-0.5;float ph=h3(pc);vec3 po=vec3(h3(pc+3.1),h3(pc+7.7),h3(pc+1.3))-0.5;float pd=length(pf-po*0.5),pr=0.12+0.14*ph;
+    float peb=ph>0.55?1.0-smoothstep(pr-0.05,pr,pd):0.0;vec3 pcl=mix(vec3(.2,.19,.17),vec3(.36,.32,.26),h3(pc+5.0))*(0.65+0.6*(1.0-pd/pr));
+    c=mix(c,pcl,peb*(d>1.0?0.9:0.4));
+    float rt=abs(sin(q.x*3.1+vn(q*2.0)*6.0)+sin(q.z*2.7+vn(q*2.5)*5.0));c=mix(c,vec3(.05,.03,.015),(1.0-smoothstep(0.0,0.09,rt))*(1.0-smoothstep(1.5,3.2,d))*0.8);
+    if(kn.y>0.6)c*=0.86+0.26*vn(q*12.0);
+    c*=mix(1.0,0.6,smoothstep(3.0,40.0,1.5-q.y));diffuseColor.rgb=c;sh=1.0;}
   else{sh=0.72+0.28*n2+0.2*(n3-0.5);}
-  float kao=abs(kn.y)>0.5?1.0:mix(0.68,1.0,clamp((kp.y-1.5)/1.8,0.0,1.0));
+  float kao=(abs(kn.y)>0.5||kk>9.5)?1.0:mix(0.68,1.0,clamp((kp.y-1.5)/1.8,0.0,1.0));
   diffuseColor.rgb*=sh*kao;`)};
 const chunks=new Array(NCH).fill(null);
 const MQ=60000,bP=new Float32Array(MQ*12),bN=new Float32Array(MQ*12),bC=new Float32Array(MQ*12),bK=new Float32Array(MQ*4),bI=new Uint32Array(MQ*6),MK=new Int16Array(CH*CH);
@@ -316,8 +327,8 @@ function meshChunk(ci){
             const px=(ox+xs[0])*S,py=(oy+xs[1])*S,pz=(oz+xs[2])*S,o=nq*12;
             bP[o]=px;bP[o+1]=py;bP[o+2]=pz;bP[o+3]=px+du[0];bP[o+4]=py+du[1];bP[o+5]=pz+du[2];
             bP[o+6]=px+du[0]+dv[0];bP[o+7]=py+du[1]+dv[1];bP[o+8]=pz+du[2]+dv[2];bP[o+9]=px+dv[0];bP[o+10]=py+dv[1];bP[o+11]=pz+dv[2];
-            const mm=c>0?c:-c,sg=c>0?1:-1,r=MATC[mm*3],g=MATC[mm*3+1],bb=MATC[mm*3+2];
-            for(let q=0;q<4;q++){const p=o+q*3;bN[p]=d===0?sg:0;bN[p+1]=d===1?sg:0;bN[p+2]=d===2?sg:0;bC[p]=r;bC[p+1]=g;bC[p+2]=bb;bK[nq*4+q]=MATK[mm]}
+            const mm=c>0?c:-c,sg=c>0?1:-1,r=MATC[mm*3],g=MATC[mm*3+1],bb=MATC[mm*3+2],kq=(d!==1&&(MATF[mm]&F_GROUND))?10:MATK[mm];
+            for(let q=0;q<4;q++){const p=o+q*3;bN[p]=d===0?sg:0;bN[p+1]=d===1?sg:0;bN[p+2]=d===2?sg:0;bC[p]=r;bC[p+1]=g;bC[p+2]=bb;bK[nq*4+q]=kq}
             const vb=nq*4,io=nq*6;
             if(c>0){bI[io]=vb;bI[io+1]=vb+1;bI[io+2]=vb+2;bI[io+3]=vb;bI[io+4]=vb+2;bI[io+5]=vb+3}
             else{bI[io]=vb;bI[io+1]=vb+2;bI[io+2]=vb+1;bI[io+3]=vb;bI[io+4]=vb+3;bI[io+5]=vb+2}
@@ -375,66 +386,86 @@ function markT(x,z){const cx=x>>5,cz=z>>5;for(let a=-1;a<=1;a++)for(let b=-1;b<=
   if(a&&((x&31)!==(a<0?0:31)))continue;if(b&&((z&31)!==(b<0?0:31)))continue;const t=X+Z*NCX;if(!tdirty[t]){tdirty[t]=1;tdirtyL.push(t)}}}
 const STRAT=[[-2.5,'#6b4f36','#5e4530'],[-14,'#a5703f','#8e5f35'],[-45,'#857f76','#6f6a62'],[-85,'#57534e','#4a4642'],[-999,'#3a3330','#2e2826']].map(([h,a,b])=>[h,lin(a),lin(b)]);
 function stratC(h,o){for(const s of STRAT)if(h>s[0]){const band=(Math.floor(-h*.7)&1),c=band?s[2]:s[1];o[0]=c.r;o[1]=c.g;o[2]=c.b;return}const c=STRAT[4][1];o[0]=c.r;o[1]=c.g;o[2]=c.b}
-const TQ=1024,tP=new Float32Array(TQ*12),tN=new Float32Array(TQ*12),tC_=new Float32Array(TQ*12),tK=new Float32Array(TQ*4),tI=new Uint32Array(TQ*6),tcol=[0,0,0];
+const TQ=2560,tP=new Float32Array(TQ*12),tN=new Float32Array(TQ*12),tC_=new Float32Array(TQ*12),tK=new Float32Array(TQ*4),tI=new Uint32Array(TQ*6),tcol=[0,0,0];
 const dAt=(x,z)=>{x=x<0?0:x>=GX?GX-1:x;z=z<0?0:z>=GZ?GZ-1:z;return DEP[x+z*GX]};
 const hv=(X,Z)=>(dAt(X-1,Z-1)+dAt(X,Z-1)+dAt(X-1,Z)+dAt(X,Z))*.25;
 function terrMesh(t){const cx=t%NCX,cz=(t/NCX)|0,x0=cx*CH,z0=cz*CH;let nq=0;
-  for(let z=z0;z<z0+CH;z++)for(let x=x0;x<x0+CH;x++){const c=x+z*GX;if(grid[c])continue;
+  const quad=(ax,ay,az,bx,by,bz,cx_,cy,cz_,dx,dy,dz,nx,ny,nz)=>{if(nq>=TQ)return;const o=nq*12,P=[ax,ay,az,bx,by,bz,cx_,cy,cz_,dx,dy,dz];
+    for(let q=0;q<12;q++)tP[o+q]=P[q];for(let q=0;q<4;q++){const p=o+q*3;tN[p]=nx;tN[p+1]=ny;tN[p+2]=nz;tC_[p]=tC_[p+1]=tC_[p+2]=1;tK[nq*4+q]=10}
+    const ux=bx-ax,uy=by-ay,uz=bz-az,vx=cx_-ax,vy=cy-ay,vz=cz_-az,fx=uy*vz-uz*vy,fy=uz*vx-ux*vz,fz=ux*vy-uy*vx,ok=fx*nx+fy*ny+fz*nz>=0,vb=nq*4,io=nq*6;
+    if(ok){tI[io]=vb;tI[io+1]=vb+1;tI[io+2]=vb+2;tI[io+3]=vb;tI[io+4]=vb+2;tI[io+5]=vb+3}else{tI[io]=vb;tI[io+1]=vb+2;tI[io+2]=vb+1;tI[io+3]=vb;tI[io+4]=vb+3;tI[io+5]=vb+2}nq++};
+  for(let z=z0;z<z0+CH;z++)for(let x=x0;x<x0+CH;x++){const c=x+z*GX;if(grid[c])continue;if(nq>=TQ)break;
     const o=nq*12,cs=[[x,z],[x+1,z],[x+1,z+1],[x,z+1]];
     for(let q=0;q<4;q++){const X=cs[q][0],Z=cs[q][1],h=hv(X,Z),p=o+q*3;tP[p]=X*S;tP[p+1]=h;tP[p+2]=Z*S;
-      let nx=hv(X-1,Z)-hv(X+1,Z),nz=hv(X,Z-1)-hv(X,Z+1),ny=2*S;const l=Math.hypot(nx,ny,nz);tN[p]=nx/l;tN[p+1]=ny/l;tN[p+2]=nz/l;
-      stratC(h+(((X*73856093)^(Z*19349663))&7)*.08,tcol);tC_[p]=tcol[0];tC_[p+1]=tcol[1];tC_[p+2]=tcol[2];tK[nq*4+q]=8}
-    const vb=nq*4,io=nq*6;tI[io]=vb;tI[io+1]=vb+3;tI[io+2]=vb+2;tI[io+3]=vb;tI[io+4]=vb+2;tI[io+5]=vb+1;nq++}
-  const old=TCH[t];if(old){scene.remove(old);old.geometry.dispose();TCH[t]=null}
-  if(!nq)return;shN=true;
+      let nx=hv(X-1,Z)-hv(X+1,Z),nz=hv(X,Z-1)-hv(X,Z+1),ny=2*S;const l=Math.hypot(nx,ny,nz);tN[p]=nx/l;tN[p+1]=ny/l;tN[p+2]=nz/l;tC_[p]=tC_[p+1]=tC_[p+2]=1;tK[nq*4+q]=10}
+    const vb=nq*4,io=nq*6;tI[io]=vb;tI[io+1]=vb+3;tI[io+2]=vb+2;tI[io+3]=vb;tI[io+4]=vb+2;tI[io+5]=vb+1;nq++;
+    // pared de tierra entre el borde del hoyo (suelo intacto) y la superficie hundida: sin huecos al cielo
+    const X0=x*S,X1=(x+1)*S,Z0=z*S,Z1=(z+1)*S;
+    if(x>0&&grid[c-1]){const a=hv(x,z),b=hv(x,z+1);if(a<-.01||b<-.01)quad(X0,0,Z0,X0,0,Z1,X0,b,Z1,X0,a,Z0,1,0,0)}
+    if(x<GX-1&&grid[c+1]){const a=hv(x+1,z),b=hv(x+1,z+1);if(a<-.01||b<-.01)quad(X1,0,Z0,X1,0,Z1,X1,b,Z1,X1,a,Z0,-1,0,0)}
+    if(z>0&&grid[c-GX]){const a=hv(x,z),b=hv(x+1,z);if(a<-.01||b<-.01)quad(X0,0,Z0,X1,0,Z0,X1,b,Z0,X0,a,Z0,0,0,1)}
+    if(z<GZ-1&&grid[c+GX]){const a=hv(x,z+1),b=hv(x+1,z+1);if(a<-.01||b<-.01)quad(X0,0,Z1,X1,0,Z1,X1,b,Z1,X0,a,Z1,0,0,-1)}}
+  const old=TCH[t];if(old&&nq&&old.userData.nq===nq){const ga=old.geometry.attributes;ga.position.array.set(tP.subarray(0,nq*12));ga.normal.array.set(tN.subarray(0,nq*12));ga.color.array.set(tC_.subarray(0,nq*12));ga.position.needsUpdate=ga.normal.needsUpdate=ga.color.needsUpdate=true;return}
+  if(old){scene.remove(old);old.geometry.dispose();TCH[t]=null}
+  if(!nq)return;
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(tP.slice(0,nq*12),3));g.setAttribute('normal',new THREE.BufferAttribute(tN.slice(0,nq*12),3));
   g.setAttribute('color',new THREE.BufferAttribute(tC_.slice(0,nq*12),3));g.setAttribute('mk',new THREE.BufferAttribute(tK.slice(0,nq*4),1));g.setIndex(new THREE.BufferAttribute(tI.slice(0,nq*6),1));
-  g.computeBoundingSphere();const m=new THREE.Mesh(g,chunkMat);m.receiveShadow=true;m.castShadow=false;m.matrixAutoUpdate=false;m.userData.c=new V3(x0*S+8,0,z0*S+8);scene.add(m);TCH[t]=m}
+  g.boundingSphere=new THREE.Sphere(new V3(x0*S+8,-30,z0*S+8),60);const m=new THREE.Mesh(g,chunkMat);m.receiveShadow=true;m.castShadow=false;m.matrixAutoUpdate=false;m.userData.c=new V3(x0*S+8,0,z0*S+8);m.userData.nq=nq;scene.add(m);TCH[t]=m}
 
-// destino de la tierra: el suelo baja animado hacia DEPT; las colisiones usan DEP (lo que se ve)
-const DEPT=new Float32Array(GXZ),DACT=new Uint8Array(GXZ),dActL=[];
-function setT(c,v){if(v<DEPT[c]-.01){DEPT[c]=v;if(!DACT[c]){DACT[c]=1;dActL.push(c)}
-  if(v<-.02)for(let k=0;k<L0;k++){const i=c+k*GXZ;if(grid[i])removeVoxel(i,0,1.5,0,.04)}
-  rub[c]=0;if(bldCol[c])dirtyB.add(bldCol[c])}}
-// talud: la tierra no se sostiene en paredes verticales, se derrumba hasta ~60°
-function relaxDep(x0,x1,z0,z1){let lo=0;for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++)lo=Math.min(lo,DEPT[x+z*GX]);const st=.9,M=Math.ceil(-lo/st)+2;
+// destino de la tierra: el suelo cae con gravedad hacia DEPT, en oleadas desde el centro; las colisiones usan DEP (lo que se ve)
+const DEPT=new Float32Array(GXZ),DACT=new Uint8Array(GXZ),DVEL=new Float32Array(GXZ),DDLY=new Float32Array(GXZ),dActL=[];let curDly=0,wakeL=0;
+function setT(c,v){if(v<DEPT[c]-.01){DEPT[c]=v;if(!DACT[c]){DACT[c]=1;DVEL[c]=0;DDLY[c]=curDly;dActL.push(c)}}}
+const hsh=(x,z)=>(((x*73856093)^(z*19349663))>>>0)%997/997;
+// talud: la tierra no se sostiene en paredes verticales; se derrumba hasta el ángulo que permite st (m por cada 50 cm)
+function relaxDep(x0,x1,z0,z1,st,cx,cz){let lo=0;for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++)lo=Math.min(lo,DEPT[x+z*GX]);const M=Math.ceil(-lo/st)+2;
   const X0=Math.max(0,x0-M),X1=Math.min(GX-1,x1+M),Z0=Math.max(0,z0-M),Z1=Math.min(GZ-1,z1+M),d2=st*1.414;
+  const sT=(c,x,z,v)=>{if(v<DEPT[c]-.01){curDly=T+.12+Math.hypot(x-cx,z-cz)*S*.03+hsh(x,z)*.3;setT(c,v)}};
   for(let pass=0;pass<2;pass++){
     for(let z=Z0;z<=Z1;z++)for(let x=X0;x<=X1;x++){const c=x+z*GX;let v=DEPT[c];
-      if(x>X0)v=Math.min(v,DEPT[c-1]+st);if(z>Z0)v=Math.min(v,DEPT[c-GX]+st);if(x>X0&&z>Z0)v=Math.min(v,DEPT[c-GX-1]+d2);if(x<X1&&z>Z0)v=Math.min(v,DEPT[c-GX+1]+d2);setT(c,v)}
+      if(x>X0)v=Math.min(v,DEPT[c-1]+st);if(z>Z0)v=Math.min(v,DEPT[c-GX]+st);if(x>X0&&z>Z0)v=Math.min(v,DEPT[c-GX-1]+d2);if(x<X1&&z>Z0)v=Math.min(v,DEPT[c-GX+1]+d2);sT(c,x,z,v)}
     for(let z=Z1;z>=Z0;z--)for(let x=X1;x>=X0;x--){const c=x+z*GX;let v=DEPT[c];
-      if(x<X1)v=Math.min(v,DEPT[c+1]+st);if(z<Z1)v=Math.min(v,DEPT[c+GX]+st);if(x<X1&&z<Z1)v=Math.min(v,DEPT[c+GX+1]+d2);if(x>X0&&z<Z1)v=Math.min(v,DEPT[c+GX-1]+d2);setT(c,v)}}
+      if(x<X1)v=Math.min(v,DEPT[c+1]+st);if(z<Z1)v=Math.min(v,DEPT[c+GX]+st);if(x<X1&&z<Z1)v=Math.min(v,DEPT[c+GX+1]+d2);if(x>X0&&z<Z1)v=Math.min(v,DEPT[c+GX-1]+d2);sT(c,x,z,v)}}
   return[X0,X1,Z0,Z1]}
-// cada frame la tierra baja un poco: hundimiento y derrumbe animados, con polvo y terrones que ruedan
+// cada frame la tierra cae: arranca con retraso (derrumbe en ola), acelera con la gravedad, suelta polvo y terrones que ruedan hacia el fondo
 function updDep(dt){if(!dActL.length)return;let w=0,fx=0;
-  for(let k=0;k<dActL.length;k++){const c=dActL[k],gap=DEP[c]-DEPT[c];
-    if(gap<=.005){DEP[c]=DEPT[c];DACT[c]=0;continue}
-    const sp=7+gap*4;DEP[c]=Math.max(DEPT[c],DEP[c]-sp*dt);const x=c%GX,z=(c/GX)|0;markT(x,z);
-    if(fx<6&&rnd()<.004){fx++;const wx=(x+.5)*S,wz=(z+.5)*S;stratC(DEP[c],tcol);
-      if(rnd()<.5)part(3,wx,DEP[c]+.4,wz,(rnd()-.5)*1.5,.8+rnd(),(rnd()-.5)*1.5,.6,2.2,2+rnd()*1.5,tcol[0]+.1,tcol[1]+.1,tcol[2]+.1,.55);
-      else if(spawnF<420){spawnF++;debris(wx,DEP[c]+.6,wz,(rnd()-.5)*2,1,(rnd()-.5)*2,tcol[0],tcol[1],tcol[2],.14+rnd()*.2)}}
+  for(let k=0;k<dActL.length;k++){const c=dActL[k];
+    if(T<DDLY[c]){dActL[w++]=c;continue}
+    if(DVEL[c]===0){DVEL[c]=.4;for(let q=0;q<L0;q++){const i=c+q*GXZ;if(grid[i])removeVoxel(i,(rnd()-.5)*.6,.4,(rnd()-.5)*.6,.05)}rub[c]=0;if(bldCol[c])dirtyB.add(bldCol[c])}
+    const gap=DEP[c]-DEPT[c];if(gap<=.005){DEP[c]=DEPT[c];DACT[c]=0;DVEL[c]=0;continue}
+    DVEL[c]=Math.min(DVEL[c]+16*dt,20);DEP[c]=Math.max(DEPT[c],DEP[c]-DVEL[c]*dt);rub[c]=0;const x=c%GX,z=(c/GX)|0;markT(x,z);
+    if(fx<10&&rnd()<.0025*DVEL[c]){fx++;const wx=(x+.5)*S,wz=(z+.5)*S;stratC(DEP[c],tcol);
+      const gx=x>0&&x<GX-1?DEPT[c+1]-DEPT[c-1]:0,gz=z>0&&z<GZ-1?DEPT[c+GX]-DEPT[c-GX]:0;
+      if(rnd()<.55)part(3,wx,DEP[c]+.4,wz,-gx*1.5+(rnd()-.5),.6+rnd(),-gz*1.5+(rnd()-.5),.7,2.6,2+rnd()*1.5,tcol[0]+.12,tcol[1]+.1,tcol[2]+.08,.6);
+      else if(spawnF<500){spawnF++;debris(wx,DEP[c]+.5,wz,-gx*3+(rnd()-.5),.5+rnd(),-gz*3+(rnd()-.5),tcol[0],tcol[1],tcol[2],.12+rnd()*.24)}}
     dActL[w++]=c}
-  dActL.length=w;wakeT=0}
-// la explosión hunde la tierra en forma de tazón; cada bomba sobre el hoyo lo hace más hondo
+  dActL.length=w;if(T-wakeL>.1){wakeL=T;wakeT=0}}
+// la explosión hunde la tierra en forma de tazón; cada bomba sobre el hoyo lo hace más hondo; los bordes se siguen derrumbando unos segundos
 function carveDepth(x,y,z,Rr){if(Rr<.3)return;if(!PIPES.length)buildPipes();
-  const x0=Math.max(0,Math.floor((x-Rr)*2)),x1=Math.min(GX-1,Math.floor((x+Rr)*2)),z0=Math.max(0,Math.floor((z-Rr)*2)),z1=Math.min(GZ-1,Math.floor((z+Rr)*2));let any=0;
+  const x0=Math.max(0,Math.floor((x-Rr)*2)),x1=Math.min(GX-1,Math.floor((x+Rr)*2)),z0=Math.max(0,Math.floor((z-Rr)*2)),z1=Math.min(GZ-1,Math.floor((z+Rr)*2));let any=0,ej=0;
+  const ejN=Math.min(80,Rr*Rr*1.5),pe=ejN/(PI*Rr*Rr*4)*1.4;
   for(let vz=z0;vz<=z1;vz++)for(let vx=x0;vx<=x1;vx++){const wx=(vx+.5)*S,wz=(vz+.5)*S,d2=(wx-x)*(wx-x)+(wz-z)*(wz-z);if(d2>=Rr*Rr)continue;
     const c=vx+vz*GX,yb=Math.max(DEPMIN,y-Math.sqrt(Rr*Rr-d2)*.7);if(yb>=DEPT[c]-.02)continue;
-    if(DEPT[c]>-.02)for(let k=0;k<L0;k++){const i=c+k*GXZ;if(grid[i])removeVoxel(i,(wx-x)*.8,3+rnd()*3,(wz-z)*.8,.06)}
-    setT(c,yb);any++;
-    if(spawnF<420&&rnd()<.05){spawnF++;stratC(yb,tcol);debris(wx,Math.max(yb,DEP[c])+.3,wz,(wx-x)*1.5+(rnd()-.5)*3,5+rnd()*7,(wz-z)*1.5+(rnd()-.5)*3,tcol[0],tcol[1],tcol[2],.12+rnd()*.22)}}
+    const dl=Math.sqrt(d2)+.4,ux=(wx-x)/dl,uz=(wz-z)/dl;
+    if(DEPT[c]>-.02)for(let k=0;k<L0;k++){const i=c+k*GXZ;if(grid[i])removeVoxel(i,ux*(3+rnd()*5),5+rnd()*6,uz*(3+rnd()*5),.06)}
+    curDly=T+Math.sqrt(d2)/Rr*.08;setT(c,yb);any++;
+    if(ej<ejN&&spawnF<600&&rnd()<pe){ej++;spawnF++;stratC(yb,tcol);const sp=4+rnd()*9,j=.8+rnd()*.4;
+      debris(wx,Math.max(yb,DEP[c])+.4,wz,ux*sp,6+rnd()*10,uz*sp,tcol[0]*j,tcol[1]*j,tcol[2]*j,.1+rnd()*.32)}}
   if(!any)return;
-  const bb=relaxDep(x0,x1,z0,z1),X0=bb[0]*S,X1=(bb[1]+1)*S,Z0=bb[2]*S,Z1=(bb[3]+1)*S;
-  // lo que estaba encima del hoyo se cae: árboles, postes y carros
-  const sunk=(px,pz)=>{const vx=Math.floor(px*2),vz=Math.floor(pz*2);return vx>=0&&vz>=0&&vx<GX&&vz<GZ&&DEPT[vx+vz*GX]<-.6};
-  for(const t of trees)if(t.alive&&t.x>X0&&t.x<X1&&t.z>Z0&&t.z<Z1&&sunk(t.x,t.z))killTree(t,x,z);
-  let wd=false;for(const p of poles)if(p.alive&&p.x>X0&&p.x<X1&&p.z>Z0&&p.z<Z1&&sunk(p.x,p.z)){killPole(p,x,z);wd=true}if(wd)buildWires();
-  for(const c of cars)if(c.alive&&!c.boom&&c.x>X0&&c.x<X1&&c.z>Z0&&c.z<Z1&&sunk(c.x,c.z))c.boom=T+.3+rnd()*.6;
-  pipeCheck(X0,X1,Z0,Z1);
-  wakeT=0;shN=true;if(any>20)for(let k=0;k<Math.min(14,any/20);k++)part(3,x+(rnd()-.5)*Rr,y,z+(rnd()-.5)*Rr,(rnd()-.5)*4,2+rnd()*3,(rnd()-.5)*4,1,3.5,2.5+rnd()*2,.42,.33,.24,.7)}
+  const cx=x*2,cz=z*2,bb=relaxDep(x0,x1,z0,z1,.9,cx,cz),X0=bb[0]*S,X1=(bb[1]+1)*S,Z0=bb[2]*S,Z1=(bb[3]+1)*S;
+  later(1.1+rnd()*.5,()=>{relaxDep(x0,x1,z0,z1,.78,cx,cz);pipeCheck(X0-4,X1+4,Z0-4,Z1+4)});
+  later(2.6+rnd(),()=>{relaxDep(x0,x1,z0,z1,.7,cx,cz);pipeCheck(X0-6,X1+6,Z0-6,Z1+6)});
+  pipeCheck(X0,X1,Z0,Z1);for(const p of PSLOT)if(p)p.dirty=1;
+  wakeT=0;shN=true;
+  for(let k=0;k<Math.min(26,4+any/14);k++){const a=rnd()*PI*2,r=rnd()*Rr;part(3,x+Math.cos(a)*r,y+rnd()*Rr*.4,z+Math.sin(a)*r,Math.cos(a)*3,2+rnd()*4,Math.sin(a)*3,1.2,4+Rr*.5,2.5+rnd()*2.5,.45,.35,.25,.75)}}
+// lo que estaba apoyado en el suelo y se quedó sin suelo se cae: palmas, postes y carros
+let propT=0;
+function propCheck(){let wd=false;
+  for(const t of trees)if(t.alive&&colTop(t.x,t.z,t.y+.3)<t.y-.6)killTree(t,t.x+(rnd()-.5),t.z+(rnd()-.5));
+  for(const p of poles)if(p.alive&&colTop(p.x,p.z,GH+.3)<GH-.6){killPole(p,p.x+(rnd()-.5),p.z+(rnd()-.5));wd=true}if(wd)buildWires();
+  for(const c of cars)if(c.alive&&!c.boom&&colTop(c.x,c.z,GH+.3)<GH-.7)c.boom=T+.15+rnd()*.4}
 
 /* ================= TUBERÍAS Y AGUA ================= */
-const PIPEY=-2.4,PIPES=[],POOLS=[],LEAKS=[];
+const PIPEY=-2.4,PIPES=[],LEAKS=[],PSLOT=new Array(8).fill(null),WID=new Uint8Array(GXZ);
 const pipeM=new THREE.InstancedMesh(new THREE.CylinderGeometry(.38,.38,3.02,10).rotateZ(PI/2),new THREE.MeshLambertMaterial({color:lin('#7b8a96')}),1400);
 pipeM.count=0;pipeM.frustumCulled=false;pipeM.receiveShadow=true;scene.add(pipeM);
 // tubo principal bajo el centro de cada calle, en tramos de 3 m
@@ -447,28 +478,100 @@ function pipeCheck(X0,X1,Z0,Z1){
   for(const p of PIPES){if(!p.alive||p.x<X0-2||p.x>X1+2||p.z<Z0-2||p.z>Z1+2)continue;
     let cut=false;for(const o of[-1.2,0,1.2]){const px=p.x+(p.dx?o:0),pz=p.z+(p.dx?0:o),vx=Math.floor(px*2),vz=Math.floor(pz*2);if(vx>=0&&vz>=0&&vx<GX&&vz<GZ&&DEPT[vx+vz*GX]<PIPEY+.3){cut=true;break}}
     if(!cut)continue;p.alive=0;pipeM.setMatrixAt(p.i,ZERO);pipeM.instanceMatrix.needsUpdate=true;
-    for(const s of[-1,1])LEAKS.push({x:p.x+(p.dx?s*1.5:0),z:p.z+(p.dx?0:s*1.5),fx:p.dx?-s:0,fz:p.dx?0:-s,end:T+22+rnd()*10,acc:0});
-    if(LEAKS.length>24)LEAKS.splice(0,LEAKS.length-24);
+    for(const s of[-1,1])LEAKS.push({x:p.x+(p.dx?s*1.5:0),z:p.z+(p.dx?0:s*1.5),fx:p.dx?-s:0,fz:p.dx?0:-s,end:T+14+rnd()*8,acc:0});
+    if(LEAKS.length>16)LEAKS.splice(0,LEAKS.length-16);
     poolAdd(p.x,p.z);snd('thud',3,dist3(p.x,PIPEY,p.z))}}
 const waterMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,uniforms:{t:{value:0},fogC:{value:new THREE.Color(HOR)},fogN:{value:80},fogF:{value:250}},
   vertexShader:'varying vec3 vW;varying float vD;void main(){vec4 w=modelMatrix*vec4(position,1.0);vW=w.xyz;vec4 mv=viewMatrix*w;vD=-mv.z;gl_Position=projectionMatrix*mv;}',
-  fragmentShader:'uniform float t;uniform vec3 fogC;uniform float fogN;uniform float fogF;varying vec3 vW;varying float vD;void main(){float r=sin(vW.x*1.7+t*2.1)*sin(vW.z*1.3-t*1.7)+sin((vW.x+vW.z)*2.9+t*3.3)*.5;vec3 c=mix(vec3(.12,.32,.42),vec3(.45,.68,.78),.5+.25*r);float sp=pow(max(0.0,r),6.0);c+=vec3(.9)*sp*.5;c=mix(c,fogC,smoothstep(fogN,fogF,vD));gl_FragColor=vec4(c,.8);}'});
-function poolAdd(x,z){for(const p of POOLS)if(Math.hypot(p.x-x,p.z-z)<35){p.tgt=Math.max(p.tgt,PIPEY+.25);return}
-  if(POOLS.length>=10){const o=POOLS.shift();scene.remove(o.m)}
-  const vx=Math.floor(x*2),vz=Math.floor(z*2);let lo=0;for(let a=-24;a<=24;a+=2)for(let b=-24;b<=24;b+=2){const X=vx+a,Z=vz+b;if(X>=0&&Z>=0&&X<GX&&Z<GZ)lo=Math.min(lo,DEPT[X+Z*GX])}
-  const R=48,m=new THREE.Mesh(new THREE.PlaneGeometry(R*2,R*2).rotateX(-PI/2),waterMat);m.renderOrder=1;m.position.set(x,lo,z);scene.add(m);
-  POOLS.push({x,z,lvl:lo,tgt:PIPEY+.25,R,m})}
+  fragmentShader:'uniform float t;uniform vec3 fogC;uniform float fogN;uniform float fogF;varying vec3 vW;varying float vD;void main(){float r=sin(vW.x*1.7+t*2.1)*sin(vW.z*1.3-t*1.7)+sin((vW.x+vW.z)*2.9+t*3.3)*.5;vec3 c=mix(vec3(.13,.17,.12),vec3(.3,.36,.28),.5+.2*r);float sp=pow(max(0.0,r),8.0);c+=vec3(.6)*sp*.12;c=mix(c,fogC,smoothstep(fogN,fogF,vD));gl_FragColor=vec4(c,.82);}'});
+// cada tubo roto suelta un volumen limitado de agua; el agua llena el hoyo desde el fondo (no se riega por la ciudad)
+function poolAdd(x,z){for(const p of PSLOT)if(p&&Math.hypot(p.x-x,p.z-z)<30){p.Vt=Math.min(420,p.Vt+55);return}
+  let s=PSLOT.indexOf(null);if(s<0){s=0;let mn=1e9;for(let k=0;k<PSLOT.length;k++)if(PSLOT[k].t0<mn){mn=PSLOT[k].t0;s=k}poolDel(s)}
+  PSLOT[s]={s,x,z,V:0,Vt:55,lvl:-999,cells:null,m:null,dirty:1,nt:0,t0:T}}
+function poolDel(s){const p=PSLOT[s];if(!p)return;if(p.cells)for(const c of p.cells)if(WID[c]===s+1)WID[c]=0;if(p.m){scene.remove(p.m);p.m.geometry.dispose()}PSLOT[s]=null}
+const HQ=new Int32Array(1<<16),HV=new Float32Array(1<<16),VIS=new Uint32Array(GXZ);let visG=0;
+function poolSolve(p){const vx=Math.floor(p.x*2),vz=Math.floor(p.z*2);let sd=-1,lo=1e9;
+  for(let a=-16;a<=16;a++)for(let b=-16;b<=16;b++){const X=vx+a,Z=vz+b;if(X<0||Z<0||X>=GX||Z>=GZ)continue;const c=X+Z*GX;if(grid[c])continue;if(DEP[c]<lo){lo=DEP[c];sd=c}}
+  if(p.cells)for(const c of p.cells)if(WID[c]===p.s+1)WID[c]=0;p.cells=null;const CAP=-.35;
+  if(sd<0||lo>CAP-.05||p.V<=0){p.lvl=-999;poolMesh(p,null);return}
+  visG++;let hn=0;
+  const push=(c,v)=>{if(hn>=HQ.length)return;let i=hn++;while(i>0){const pa=(i-1)>>1;if(HV[pa]<=v)break;HQ[i]=HQ[pa];HV[i]=HV[pa];i=pa}HQ[i]=c;HV[i]=v};
+  const pop=()=>{const c=HQ[0],lc=HQ[--hn],lv=HV[hn];let i=0;for(;;){let l=i*2+1;if(l>=hn)break;if(l+1<hn&&HV[l+1]<HV[l])l++;if(HV[l]>=lv)break;HQ[i]=HQ[l];HV[i]=HV[l];i=l}HQ[i]=lc;HV[i]=lv;return c};
+  const nb=n=>{if(VIS[n]===visG||grid[n])return;VIS[n]=visG;push(n,DEP[n])};
+  VIS[sd]=visG;push(sd,DEP[sd]);let lvl=lo,A=0,Vr=p.V;const cells=[];
+  while(hn){const top=HV[0];
+    if(top>lvl&&A>0){const need=(top-lvl)*A*.25;if(need>=Vr){lvl+=Vr/(A*.25);Vr=0;break}Vr-=need;lvl=top}
+    if(lvl>=CAP){lvl=CAP;break}
+    const c=pop();cells.push(c);A++;if(A>30000)break;const x=c%GX,z=(c/GX)|0;
+    if(x>0)nb(c-1);if(x<GX-1)nb(c+1);if(z>0)nb(c-GX);if(z<GZ-1)nb(c+GX)}
+  if(Vr>0&&A>0)lvl=Math.min(CAP,lvl+Vr/(A*.25));
+  const fl=[];for(const c of cells)if(DEP[c]<lvl-.02){fl.push(c);WID[c]=p.s+1}
+  p.lvl=lvl;p.cells=fl;poolMesh(p,fl)}
+function poolMesh(p,cells){if(p.m){scene.remove(p.m);p.m.geometry.dispose();p.m=null}if(!cells||!cells.length)return;const n=cells.length,e=0,w=S;
+  const P_=new Float32Array(n*12),I_=new Uint32Array(n*6);
+  for(let k=0;k<n;k++){const c=cells[k],x=(c%GX)*S-e,z=((c/GX)|0)*S-e,o=k*12;P_[o]=x;P_[o+2]=z;P_[o+3]=x+w;P_[o+5]=z;P_[o+6]=x+w;P_[o+8]=z+w;P_[o+9]=x;P_[o+11]=z+w;
+    const v=k*4,io=k*6;I_[io]=v;I_[io+1]=v+3;I_[io+2]=v+2;I_[io+3]=v;I_[io+4]=v+2;I_[io+5]=v+1}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(P_,3));g.setIndex(new THREE.BufferAttribute(I_,1));g.computeBoundingSphere();
+  const m=new THREE.Mesh(g,waterMat);m.position.y=p.lvl;m.renderOrder=1;scene.add(m);p.m=m}
 // nivel del agua en un punto (o -999 si no hay)
-function waterAt(x,z){for(const p of POOLS){if(Math.abs(x-p.x)>p.R||Math.abs(z-p.z)>p.R)continue;const vx=Math.floor(x*2),vz=Math.floor(z*2);
-  if(vx>=0&&vz>=0&&vx<GX&&vz<GZ&&DEP[vx+vz*GX]<p.lvl&&!grid[vx+vz*GX])return p.lvl}return -999}
+function waterAt(x,z){const vx=Math.floor(x*2),vz=Math.floor(z*2);if(vx<0||vz<0||vx>=GX||vz>=GZ)return -999;const s=WID[vx+vz*GX];return s&&PSLOT[s-1]?PSLOT[s-1].lvl:-999}
 function waterSplash(x,y,z,r){const wl=waterAt(x,z);if(wl<-900||y>wl+r)return;
   for(let i=0;i<Math.min(60,20+r*8);i++){const a=rnd()*PI*2,s=rnd()*r*2;part(5,x+Math.cos(a)*s*.3,wl+.1,z+Math.sin(a)*s*.3,Math.cos(a)*s,5+rnd()*r*3,Math.sin(a)*s,.14+rnd()*.2,.2,1+rnd(),.55,.75,.9,.85)}
   for(let i=0;i<8;i++)part(1,x+(rnd()-.5)*r,wl+.5,z+(rnd()-.5)*r,(rnd()-.5)*2,2+rnd()*2,(rnd()-.5)*2,r*.6,r*2,2+rnd(),.85,.9,.95,.5)}
 function updWater(dt){waterMat.uniforms.t.value=T;
-  for(const p of POOLS){if(p.lvl<p.tgt){p.lvl=Math.min(p.tgt,p.lvl+dt*(.6+(p.tgt-p.lvl)*.08));p.m.position.y=p.lvl}}
+  for(const p of PSLOT){if(!p)continue;if(p.V<p.Vt){p.V=Math.min(p.Vt,p.V+dt*7);p.dirty=1}if(p.dirty&&T>=p.nt){p.dirty=0;p.nt=T+.3;poolSolve(p)}}
   for(let i=LEAKS.length-1;i>=0;i--){const l=LEAKS[i];if(T>l.end){LEAKS.splice(i,1);continue}const f=Math.min(1,(l.end-T)/6);l.acc+=dt;
-    while(l.acc>.03){l.acc-=.03;part(5,l.x,PIPEY,l.z,l.fx*(4+rnd()*3)*f+(rnd()-.5)*1.2,(1.5+rnd()*2.5)*f,l.fz*(4+rnd()*3)*f+(rnd()-.5)*1.2,.1+rnd()*.12,.16,.8+rnd()*.5,.55,.75,.92,.85)}
-    if(rnd()<.15)part(1,l.x,PIPEY+.3,l.z,l.fx,1,l.fz,.4,1.4,1.4,.85,.9,.95,.35)}}
+    while(l.acc>.035){l.acc-=.035;part(5,l.x,PIPEY,l.z,l.fx*(4+rnd()*3)*f+(rnd()-.5)*1.2,(1.5+rnd()*2.5)*f,l.fz*(4+rnd()*3)*f+(rnd()-.5)*1.2,.1+rnd()*.12,.16,.8+rnd()*.5,.55,.75,.92,.85)}
+    if(rnd()<.12)part(1,l.x,PIPEY+.3,l.z,l.fx,1,l.fz,.4,1.4,1.4,.85,.9,.95,.35)}}
+
+/* ================= AMBIENTE ANIMADO: nubes, pájaros, palmas que se mecen, tráfico ================= */
+const uT={value:0};
+const treeMat=new THREE.MeshLambertMaterial({vertexColors:true});
+treeMat.onBeforeCompile=s=>{s.uniforms.uT=uT;s.vertexShader='uniform float uT;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+#ifdef USE_INSTANCING
+ float ph=instanceMatrix[3].x*.37+instanceMatrix[3].z*.23;float hh=max(transformed.y-1.5,0.0);
+ transformed.x+=(sin(uT*1.2+ph)*.006+sin(uT*2.9+ph*1.7)*.002)*hh*hh;transformed.z+=cos(uT*1.0+ph)*.004*hh*hh;
+ if(transformed.y>8.6)transformed.y+=sin(uT*4.0+ph+transformed.x*2.0+transformed.z*2.0)*.08*(transformed.y-8.6);
+#endif`)};
+const cloudTex=(()=>{const cv=document.createElement('canvas');cv.width=cv.height=128;const g=cv.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,128,128);
+  for(let i=0;i<16;i++){const x=26+rnd()*76,y=44+rnd()*40,r=14+rnd()*26,gr=g.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,'rgba(255,255,255,.55)');gr.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gr;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
+  return new THREE.CanvasTexture(cv)})();
+const CLOUDS=[];{const cm=new THREE.MeshBasicMaterial({color:0xffffff,alphaMap:cloudTex,transparent:true,depthWrite:false,fog:false,opacity:.9});
+  for(let i=0;i<14;i++){const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1).rotateX(PI/2),cm);const w=120+rnd()*140;m.scale.set(w,1,w*(.45+rnd()*.3));
+    m.position.set(-150+rnd()*(WM+300),170+rnd()*60,-150+rnd()*(WM+300));m.renderOrder=-1;scene.add(m);CLOUDS.push(m)}}
+const BN=16,birdP=new Float32Array(BN*12),birdG=new THREE.BufferGeometry();birdG.setAttribute('position',new THREE.BufferAttribute(birdP,3));
+const birdM=new THREE.LineSegments(birdG,new THREE.LineBasicMaterial({color:lin('#202020')}));birdM.frustumCulled=false;scene.add(birdM);
+const BIRDS=[];for(let i=0;i<BN;i++)BIRDS.push({a:rnd()*PI*2,r:14+rnd()*16,y:34+rnd()*12,ph:rnd()*6,sp:(.22+rnd()*.12)*(i%5?1:-1)});
+const FLOCK={x:WM*.45,z:WM*.45,tx:WM*.5,tz:WM*.5,nt:0,fear:0};
+let UW=false,fogS=null;const uwD=document.createElement('div');uwD.style.cssText='position:absolute;inset:0;background:rgba(18,80,95,.38);pointer-events:none';uwD.hidden=true;R.domElement.after(uwD);
+function updAmb(dt){uT.value=T;
+  for(const m of CLOUDS){m.position.x+=dt*2.2;if(m.position.x>WM+220)m.position.x=-220}
+  if(T>FLOCK.nt){FLOCK.nt=T+15+rnd()*15;FLOCK.tx=40+rnd()*(WM-80);FLOCK.tz=40+rnd()*(WM-80)}
+  FLOCK.x+=(FLOCK.tx-FLOCK.x)*Math.min(1,dt*.05);FLOCK.z+=(FLOCK.tz-FLOCK.z)*Math.min(1,dt*.05);FLOCK.fear=Math.max(0,FLOCK.fear-dt*.3);
+  for(let i=0;i<BN;i++){const b=BIRDS[i];b.a+=b.sp*dt*(1+FLOCK.fear*2.5);const bx=FLOCK.x+Math.cos(b.a)*b.r,bz=FLOCK.z+Math.sin(b.a)*b.r,by=b.y+Math.sin(T*.7+b.ph)*2+FLOCK.fear*12;
+    const tx=-Math.sin(b.a)*Math.sign(b.sp),tz=Math.cos(b.a)*Math.sign(b.sp),px=-tz*.55,pz=tx*.55,fl=Math.sin(T*(9+FLOCK.fear*6)+b.ph)*.32,o=i*12;
+    birdP[o]=bx;birdP[o+1]=by;birdP[o+2]=bz;birdP[o+3]=bx+px-tx*.2;birdP[o+4]=by+fl;birdP[o+5]=bz+pz-tz*.2;
+    birdP[o+6]=bx;birdP[o+7]=by;birdP[o+8]=bz;birdP[o+9]=bx-px-tx*.2;birdP[o+10]=by+fl;birdP[o+11]=bz-pz-tz*.2}
+  birdG.attributes.position.needsUpdate=true;
+  if(T>propT){propT=T+.4;propCheck()}
+  const cwl=waterAt(camera.position.x,camera.position.z),uw=camera.position.y<cwl-.05;
+  if(uw!==UW){UW=uw;uwD.hidden=!uw;if(uw){fogS=[scene.fog.color.clone(),scene.fog.near,scene.fog.far];scene.fog.color.setRGB(.03,.13,.16);scene.fog.near=.5;scene.fog.far=14}else if(fogS){scene.fog.color.copy(fogS[0]);scene.fog.near=fogS[1];scene.fog.far=fogS[2]}}}
+// tráfico: carros que circulan por las calles, frenan ante obstáculos o huecos y dan la vuelta si quedan trancados
+function addTraffic(){if(cars.some(c=>c.mv))return;let g=0,n=0;const max=Math.min(12,MC-cars.length),KS=[0,1,2,4,5,6];
+  while(n<max&&g++<600){const k=pick(KS),vert=rnd()<.5,t=12+rnd()*(WM-24),dir=rnd()<.5?1:-1,mid=midOf(k);if(mid<6||mid>WM-6)continue;
+    const lane=vert?mid-dir*1.2:mid+dir*1.2,x=vert?lane:t,z=vert?t:lane;
+    if(solidW(x,GH+.6,z)||solidW(x+(vert?0:2),GH+.6,z+(vert?2:0))||solidW(x-(vert?0:2),GH+.6,z-(vert?2:0))||!solidW(x,GH-.3,z))continue;
+    if(cars.some(q=>Math.hypot(q.x-x,q.z-z)<8))continue;
+    cars.push({x,z,rot:vert?(dir>0?PI:0):(dir>0?-PI/2:PI/2),alive:1,hp:6,boom:0,t:rnd()<.3?1:0,c:pick(['#f2f2f2','#b8bcc2','#222326','#9e1b1b','#1f3f7a','#cbb994','#e6e6e6','#c96f1c']),mv:1,vert,dir,mid,sp:0,vmax:6+rnd()*5,blk:0});n++}}
+function updTraffic(dt){let su=false,pu=false;
+  for(const c of cars){if(!c.mv||!c.alive||c.boom)continue;const fx=c.vert?0:c.dir,fz=c.vert?c.dir:0,ax=c.x+fx*3.6,az=c.z+fz*3.6;
+    let bl=ax<3||az<3||ax>WM-3||az>WM-3||solidW(ax,GH+.7,az)||!solidW(ax,GH-.3,az)||rubAt(ax,az)>GH+.4||Math.hypot(P.p.x-ax,P.p.z-az)<2.6;
+    if(!bl)for(const q of cars){if(q===c||!q.alive)continue;const dx=q.x-c.x,dz=q.z-c.z,along=dx*fx+dz*fz,side=Math.abs(dx*fz-dz*fx);if(along>0&&along<7.5&&side<1.3){bl=true;break}}
+    c.sp+=((bl?0:c.vmax)-c.sp)*Math.min(1,(bl?5:.7)*dt);
+    if(bl&&c.sp<.3){c.blk+=dt;if(c.blk>3.5){c.blk=0;c.dir=-c.dir;c.rot+=PI;if(c.vert)c.x=2*c.mid-c.x;else c.z=2*c.mid-c.z}}else if(!bl)c.blk=0;
+    if(c.sp<.01)continue;c.x+=fx*c.sp*dt;c.z+=fz*c.sp*dt;
+    dm.position.set(c.x,GH,c.z);dm.rotation.set(0,c.rot,0);dm.scale.set(1,1,1);dm.updateMatrix();(c.t?pickM:sedM).setMatrixAt(c.i,dm.matrix);if(c.t)pu=true;else su=true}
+  if(su)sedM.instanceMatrix.needsUpdate=true;if(pu)pickM.instanceMatrix.needsUpdate=true}
 
 function remesh(budget){const t0=performance.now();let tn=0;while(tdirtyL.length&&tn++<5&&performance.now()-t0<budget){const t=tdirtyL.pop();tdirty[t]=0;terrMesh(t)}while(dHead2<dirtyL.length&&performance.now()-t0<budget){const c=dirtyL[dHead2++];cdirty[c]=0;meshChunk(c)}if(dHead2>=dirtyL.length){dirtyL.length=0;dHead2=0}}
 
@@ -505,7 +608,7 @@ const ext=(fw,dp,front)=>front<2?[fw,dp]:[dp,fw];
 // escalera en zigzag: pisos pares suben hacia +x por las filas d-3..d-2, impares hacia -x por d-5..d-4; descansos de 1 m en lx 1-2 y lx 9-10
 const stZ=(f,d)=>f%2?d-5:d-3;
 function stairs(L,base,d,f){const z0=stZ(f,d);for(let s=0;s<6;s++){const lx=f%2?8-s:3+s;for(let k=0;k<2;k++)for(let y=base;y<=base+s;y++)L(lx,y,z0+k,CONC)}}
-const sHole=(lx,lz,d,f)=>{const z0=stZ(f,d);return lx>=3&&lx<=8&&lz>=z0&&lz<=z0+1};
+const sHole=(lx,lz,d,f)=>{const z0=stZ(f,d);return lx>=3&&lx<=8&&lz>=z0-1&&lz<=Math.min(z0+2,d-2)};
 
 /* ================= INTERIORES: muebles de vóxeles (se rompen y caen con el edificio) ================= */
 const FM=(h,hp=1)=>M(h,hp,F_FURN);
@@ -588,8 +691,8 @@ function house(wx0,wz0,fw,dp,front,fl,roof){
     for(let ly=base;ly<=base+5;ly++)for(let lz=0;lz<d;lz++)for(let lx=0;lx<w;lx++){
       const ex=lx===0||lx===w-1,ez=lz===0||lz===d-1;
       if(ex||ez)L(lx,ly,lz,f===0&&ly<base+2?zoc:wall);
-      else if(lz===mid&&!(lx>=2&&lx<=3&&ly<base+5))L(lx,ly,lz,wall)}
-    if(f===0){for(let ly=base;ly<=base+4;ly++){L(dc,ly,0,0);L(dc+1,ly,0,0)}
+      else if(lz===mid&&!(lx>=2&&lx<=4&&ly<base+5))L(lx,ly,lz,wall)}
+    if(f===0){for(let ly=base;ly<=base+4;ly++){L(dc-1,ly,0,0);L(dc,ly,0,0);L(dc+1,ly,0,0)}
       const gar=w>=18&&rnd()<.5;
       for(const wx of[dc-5,dc+4])if(wx>=1&&wx+2<=w-2){
         if(gar&&wx>dc){for(let ly=base;ly<=base+4;ly++)for(let lx=dc+3;lx<=Math.min(w-2,dc+8);lx++)L(lx,ly,0,SHUT)}
@@ -764,8 +867,9 @@ const pickG=mergeG([[BXG(1.86,.7,5),mat4(0,.68,0),'#ffffff'],[BXG(1.7,.62,1.7),m
 const poleG=mergeG([[CYL(.11,.16,8.6,6),mat4(0,4.3,0),'#8f8c86'],[BXG(1.8,.12,.12),mat4(0,8.1,0),'#5b4a3a'],[CYL(.28,.28,.8,8),mat4(.32,7.1,0),'#6d7378'],[BXG(.12,.12,1.3),mat4(0,7.4,-.6),'#55575a'],[BXG(.4,.15,.25),mat4(0,7.35,-1.25),'#e8e3c8']]);
 const MT=420,MC=100,MP=200;
 const palmM=inst(palmG,vcMat,MT,1),mangoM=inst(mangoG,vcMat,MT,1),sedM=inst(sedanG,vcMat,MC,1),pickM=inst(pickG,vcMat,MC,1),poleM=inst(poleG,vcMat,MP,1);
+palmM.material=mangoM.material=treeMat;
 const wireM=new THREE.LineSegments(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:lin('#151515')}));wireM.frustumCulled=false;scene.add(wireM);
-function placeProps(){
+function placeProps(){addTraffic();
   trees=trees.slice(0,MT);for(let i=0;i<MT;i++){palmM.setMatrixAt(i,ZERO);mangoM.setMatrixAt(i,ZERO)}
   trees.forEach((t,i)=>{t.i=i;t.alive=1;t.y=colTop(t.x,t.z,GH+.3);const m=t.t?mangoM:palmM;m.setMatrixAt(i,mat4(t.x,t.y,t.z,0,rnd()*6,0,t.s,t.s,t.s));m.setColorAt(i,tC.setRGB(.85+rnd()*.25,.85+rnd()*.25,.85+rnd()*.2))});
   for(let i=0;i<MC;i++){sedM.setMatrixAt(i,ZERO);pickM.setMatrixAt(i,ZERO)}
@@ -781,7 +885,7 @@ function buildWires(){const a=[];for(const p of poles){const q=p.prev;if(!q||!p.
   wireM.geometry.dispose();const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(a,3));wireM.geometry=g}
 
 /* ================= ESCOMBROS CON FÍSICA ================= */
-const ND=8000,debM=inst(BXG(1,1,1),new THREE.MeshLambertMaterial({color:lin('#ffffff')}),ND,0);debM.count=0;
+const ND=8000,debM=inst(new THREE.IcosahedronGeometry(.6,0).scale(1,.9,1),new THREE.MeshLambertMaterial({color:lin('#ffffff')}),ND,0);debM.count=0;
 const DSC=new Float32Array(ND*3),DP=new Float32Array(ND*3),DV=new Float32Array(ND*3),DR=new Float32Array(ND*3),DA=new Float32Array(ND*3),DS=new Float32Array(ND),DRC=new Int32Array(ND).fill(-1),DPR=new Float32Array(ND),DB=new Float32Array(ND),DST=new Uint8Array(ND);let dHead=0,spawnF=0;
 function unrest(k){const c=DRC[k];if(c>=0){if(rub[c]>=DB[k]+DS[k]*DSC[k*3+1]*.4)rub[c]=Math.min(rub[c],DPR[k]);DRC[k]=-1}}
 function debris(x,y,z,vx,vy,vz,r,g,b,s,asp){
@@ -809,8 +913,8 @@ function updDebris(dt){
     if(landed){vy=-vy*.25;vx*=.5;vz*=.5;DA[o]*=.5;DA[o+1]*=.5;DA[o+2]*=.5;
       if(Math.abs(vy)<1.5&&vx*vx+vz*vz<2){vx=vy=vz=0;DST[k]=2;
         const vx_=Math.floor(nx*2),vz_=Math.floor(nz*2);
-        if(vx_>=0&&vz_>=0&&vx_<GX&&vz_<GZ){const c=vx_+vz_*GX;DPR[k]=rub[c];DB[k]=ny-hs;rub[c]=Math.max(rub[c],ny+hs*.7);DRC[k]=c}}}
-    if(nx<-40||nx>WM+40||nz<-40||nz>WM+40||ny<-5){DST[k]=0;debM.setMatrixAt(k,ZERO);continue}
+        if(vx_>=0&&vz_>=0&&vx_<GX&&vz_<GZ){const c=vx_+vz_*GX;DPR[k]=rub[c];DB[k]=ny-hs;rub[c]=rub[c]===0?ny+hs*.7:Math.max(rub[c],ny+hs*.7);DRC[k]=c}}}
+    if(nx<-40||nx>WM+40||nz<-40||nz>WM+40||ny<DEPMIN-5){DST[k]=0;debM.setMatrixAt(k,ZERO);continue}
     DP[o]=nx;DP[o+1]=ny;DP[o+2]=nz;DV[o]=vx;DV[o+1]=vy;DV[o+2]=vz;
     if(DST[k]===1){DR[o]+=DA[o]*dt;DR[o+1]+=DA[o+1]*dt;DR[o+2]+=DA[o+2]*dt}
     dm.position.set(nx,ny,nz);dm.rotation.set(DR[o],DR[o+1],DR[o+2]);dm.scale.set(s*DSC[o],s*DSC[o+1],s*DSC[o+2]);dm.updateMatrix();debM.setMatrixAt(k,dm.matrix);
@@ -864,7 +968,7 @@ function fxBoom(x,y,z,r){
 }
 const FIRES=[];
 function addFire(x,y,z,dur,s){if(FIRES.length>40)FIRES.shift();FIRES.push({x,y,z,end:T+dur,s,acc:0})}
-function updFires(dt){for(let i=FIRES.length-1;i>=0;i--){const f=FIRES[i];if(T>f.end||(POOLS.length&&waterAt(f.x,f.z)>f.y)){FIRES.splice(i,1);continue}f.acc+=dt;while(f.acc>.06){f.acc-=.06;
+function updFires(dt){for(let i=FIRES.length-1;i>=0;i--){const f=FIRES[i];if(T>f.end||(waterAt(f.x,f.z)>f.y)){FIRES.splice(i,1);continue}f.acc+=dt;while(f.acc>.06){f.acc-=.06;
   part(0,f.x+(rnd()-.5)*f.s,f.y+rnd()*.3,f.z+(rnd()-.5)*f.s,(rnd()-.5),1.5+rnd(),(rnd()-.5),f.s*.5,f.s*1.1,.6+rnd()*.4,1,.8,.4);
   if(rnd()<.35)part(1,f.x,f.y+f.s,f.z,(rnd()-.5),2+rnd(),(rnd()-.5),f.s,f.s*3.5,3+rnd()*2,.12,.11,.1,.6)}}}
 
@@ -877,7 +981,7 @@ function removeVoxel(i,vx,vy,vz,ch,force){
   if(SUB.size&&SUB.delete(i)){const s=SUBC.get(ci);if(s)s.delete(i)}
   // lo que descansaba encima ya no tiene apoyo: escombros y tierra suelta caen
   if(rub[c]>0&&rub[c]>y*S-.05){rub[c]=0;wakeT=0}
-  if(y+1<GY){const a=i+GXZ,ma=grid[a];if(ma&&((MATF[ma]&F_LOOSE)||(y+1<L0&&(MATF[ma]&F_GROUND))))enq(a,vx*.3,0,vz*.3,.4)}
+  if(y+1<GY){const a=i+GXZ,ma=grid[a];if(ma&&((MATF[ma]&F_LOOSE)||(y+1<L0&&(MATF[ma]&F_GROUND))||(y+1>=L0&&!bldCol[c]&&!(MATF[ma]&F_GROUND))))enq(a,vx*.3,0,vz*.3,.4)}
   const f=MATF[m];if(y>=L0&&!(f&F_LOOSE))aliveV--;
   const id=bldCol[c];if(id&&y>=L0)dirtyB.add(id);
   if(f&F_FUEL)fuelHit(x*S,y*S,z*S);
@@ -923,7 +1027,7 @@ function checkB(id){
 }
 function mound(id,cnt){const b=BLD[id],cx=(b.x0+b.x1)/2,cz=(b.z0+b.z1)/2,ax=(b.x1-b.x0)/2+5,az=(b.z1-b.z0)/2+5,H=Math.min(16,cnt*.42/(PI/2*ax*az));
   for(let z=Math.floor(cz-az);z<cz+az;z++)for(let x=Math.floor(cx-ax);x<cx+ax;x++){if(x<0||z<0||x>=GX||z>=GZ)continue;const c=x+z*GX;if(bldCol[c]&&bldCol[c]!==id)continue;
-    const e=1-((x-cx)/ax)**2-((z-cz)/az)**2;if(e<=0)continue;const h=Math.floor(H*e+rnd()*1.3);
+    const e=1-((x-cx)/ax)**2-((z-cz)/az)**2;if(e<=0||!grid[c+(L0-1)*GXZ])continue;const h=Math.floor(H*e+rnd()*1.3);
     for(let y=L0;y<L0+h&&y<GY;y++){const i=c+y*GXZ;if(!grid[i]){grid[i]=RUBS[rnd()*4|0];ccnt[chunkOf(x,y,z)]++;markDirty(x,y,z)}}}}
 function integrity(){if(qh<Q.length)return;let n=0;for(const b of dirtyB){dirtyB.delete(b);checkB(b);if(++n>=2)break}}
 
@@ -956,7 +1060,7 @@ function explode(x,y,z,r,o={}){
   const d=dist3(x,y,z),rr=r*2.4;
   if(d<rr&&!P.dead){const f=1-d/rr;let dd=(o.dmg||55)*f*(r/3.4);if(P.veh)dd*=P.veh.type==='tank'?.15:P.veh.type==='dozer'?.35:.1;hurt(dd);
     if(!P.veh){const k=14*f*pw/(d+.5);P.v.x+=(P.p.x-x)*k;P.v.y+=Math.max(2,(P.p.y+1-y)*k+4*f);P.v.z+=(P.p.z-z)*k}}
-  carveDepth(x,y,z,r*.85);waterSplash(x,y,z,r);
+  carveDepth(x,y,z,r*.85);waterSplash(x,y,z,r);FLOCK.fear=Math.min(1,FLOCK.fear+r*.15);
   if(!o.nofx)fxBoom(x,y,z,r);
   if(r>2.5&&rnd()<.6)addFire(x+(rnd()-.5)*r,colTop(x,z,y+1),z+(rnd()-.5)*r,5+rnd()*6,.8+r*.15);
   shake=Math.max(shake,Math.min(2,r*.3)*(1-Math.min(1,d/(r*14))));
@@ -1084,10 +1188,13 @@ function movePlayer(dt){
   const p=P.p,r=.3,h=1.7;
   if(hitBox(p.x,p.y,p.z,r,h))p.y+=.5;
   const step=(nx,nz)=>{const sy=(Math.floor(p.y*2+.01)+1)/2;if(P.on&&!hitBox(nx,sy,nz,r,h)&&!hitBox(p.x,sy,p.z,r,h)){p.y=sy;return true}return false};
-  let nx=clamp(p.x+P.v.x*dt,.4,WM-.4);if(hitBox(nx,p.y,p.z,r,h)||rubAt(nx,p.z)-p.y>.6){if(!step(nx,p.z)){nx=p.x;P.v.x=0}}p.x=nx;
-  let nz=clamp(p.z+P.v.z*dt,.4,WM-.4);if(hitBox(p.x,p.y,nz,r,h)||rubAt(p.x,nz)-p.y>.6){if(!step(p.x,nz)){nz=p.z;P.v.z=0}}p.z=nz;
-  const wl=waterAt(p.x,p.z),sw=wl>-900&&p.y<wl-.25;if(sw&&!P.inW&&P.v.y<-4){waterSplash(p.x,wl,p.z,1.2);P.v.y*=.25}P.inW=sw;
-  if(sw){P.v.y-=5*dt;P.v.y*=Math.pow(.3,dt);if(p.y<wl-1.3)P.v.y+=8*dt;if(inp.jump)P.v.y=Math.max(P.v.y,3.2);P.v.x*=Math.pow(.35,dt);P.v.z*=Math.pow(.35,dt)}
+  const nudge=(tx,tz,ax)=>{const sy=(Math.floor(p.y*2+.01)+1)/2;for(const o of[.1,-.1,.2,-.2,.3,-.3]){const cx=ax?tx:tx+o,cz=ax?tz+o:tz,qx=ax?p.x:p.x+o,qz=ax?p.z+o:p.z;if(hitBox(qx,p.y,qz,r,h))continue;
+    if(!hitBox(cx,p.y,cz,r,h)&&rubAt(cx,cz)-p.y<=.6)return[qx,qz,p.y];if(P.on&&!hitBox(cx,sy,cz,r,h)&&!hitBox(qx,sy,qz,r,h))return[qx,qz,sy]}return null};
+  let nx=clamp(p.x+P.v.x*dt,.4,WM-.4);if(hitBox(nx,p.y,p.z,r,h)||rubAt(nx,p.z)-p.y>.6){if(!step(nx,p.z)){const o=Math.abs(P.v.x)>.5?nudge(nx,p.z,1):null;if(o){p.z=o[1];p.y=o[2]}else{nx=p.x;P.v.x=0}}}p.x=nx;
+  let nz=clamp(p.z+P.v.z*dt,.4,WM-.4);if(hitBox(p.x,p.y,nz,r,h)||rubAt(p.x,nz)-p.y>.6){if(!step(p.x,nz)){const o=Math.abs(P.v.z)>.5?nudge(p.x,nz,0):null;if(o){p.x=o[0];p.y=o[2]}else{nz=p.z;P.v.z=0}}}p.z=nz;
+  const wl=waterAt(p.x,p.z),sw=wl>-900&&p.y<wl-.35;if(sw&&!P.inW&&P.v.y<-4){waterSplash(p.x,wl,p.z,1.2);P.v.y*=.25}P.inW=sw;
+  if(sw){let tv=clamp((wl-1.45-p.y)*2.2,-1.5,1.8)+Math.sin(T*2.2)*.12;if(Math.hypot(P.v.x,P.v.z)>1.2&&P.pitch<-.3)tv=Math.sin(P.pitch)*3.2;if(inp.jump)tv=3.4;
+    P.v.y+=(tv-P.v.y)*Math.min(1,3*dt);P.v.x*=Math.pow(.4,dt);P.v.z*=Math.pow(.4,dt)}
   else{P.v.y-=(P.chute?9:24)*dt;if(P.chute)P.v.y=Math.max(P.v.y,-4.5)}
   let ny=p.y+P.v.y*dt,land=false;const g=rubAt(p.x,p.z);
   if(P.v.y<=0){if(hitBox(p.x,ny,p.z,r,h)){ny=(Math.floor(ny*2+.01)+1)/2;if(hitBox(p.x,ny,p.z,r,h))ny=p.y;land=true}if(ny<g){ny=g;land=true}}
@@ -1498,7 +1605,7 @@ function update(dt){
   for(const v of VEH)if(v!==P.veh)idleVeh(v,dt);
   placeCam(dt);
   if(!P.dead){if(P.veh)vehFire(P.veh,dt);else footFire()}
-  if(PROJ.length||NUKES.length)shN=true;updProj(dt);updNukes(dt);processQ();integrity();updCars();updDebris(dt);updFires(dt);updDep(dt);updWater(dt);updNPC(dt);if(laserM.visible&&T-laserT>.06)laserM.visible=false;updPS(PF,dt);updPS(PSm,dt);
+  if(PROJ.length||NUKES.length)shN=true;updProj(dt);updNukes(dt);processQ();integrity();updCars();updDebris(dt);updFires(dt);updDep(dt);updWater(dt);updAmb(dt);updTraffic(dt);updNPC(dt);if(laserM.visible&&T-laserT>.06)laserM.visible=false;updPS(PF,dt);updPS(PSm,dt);
   remesh(dirtyL.length-dHead2>30?8:QUAL<1?3:4);cull(dt);
   boomL.intensity*=Math.exp(-dt*6);
   inp.fireP=inp.altP=inp.jumpP=false;
@@ -1637,7 +1744,7 @@ function loadStep(){
 function rebuild(){
   for(const q of PROJ)scene.remove(q.m);PROJ.length=0;Q.length=0;qh=0;dirtyB.clear();NUKES.length=0;NFX.length=0;TM.length=0;FIRES.length=0;dmgMap.clear();SUB.clear();SUBC.clear();shN=true;
   for(const f of FLY)scene.remove(f.g);FLY.length=0;for(const m of MARK)scene.remove(m.m);MARK.length=0;
-  DEPT.fill(0);DACT.fill(0);dActL.length=0;for(const q of POOLS)scene.remove(q.m);POOLS.length=0;LEAKS.length=0;PIPES.length=0;pipeM.count=0;
+  DEPT.fill(0);DACT.fill(0);dActL.length=0;for(let q=0;q<PSLOT.length;q++)poolDel(q);WID.fill(0);DVEL.fill(0);LEAKS.length=0;PIPES.length=0;pipeM.count=0;
   DEP.fill(0);for(let t=0;t<TCH.length;t++)if(TCH[t]){scene.remove(TCH[t]);TCH[t].geometry.dispose();TCH[t]=null}tdirty.fill(0);tdirtyL.length=0;
   DST.fill(0);DRC.fill(-1);debM.count=0;for(let k=0;k<ND;k++)debM.setMatrixAt(k,ZERO);debM.instanceMatrix.needsUpdate=true;
   for(const ps of[PF,PSm]){ps.life.fill(0);ps.size.fill(0);ps.alpha.fill(0);ps.g.attributes.size.needsUpdate=ps.g.attributes.alpha.needsUpdate=true}
@@ -1650,7 +1757,7 @@ $('loading').textContent='Construyendo calles, casas y la catedral…';
 setTimeout(()=>{
   generate();for(const t of['tank','heli','plane','dozer'])mkVeh(t);buildUI();setQual(1);
   $('loading').textContent='Armando la ciudad en 3D…';
-  window.KB={DEP,DEPT,POOLS,PIPES,LEAKS,carveDepth,waterAt,NPCS,npcRay,npcHit,laserFire,SUB,grid,rub,DST,DP,debM,GX,GXZ,ray,chip,hitscan,R,scene,setQual,meshChunk,NCH,P,explode,nuke,VEH,enterVeh,exitVeh,selW,inp,stick,BLD,get cars(){return cars},get wSel(){return wSel},get T(){return T},get proj(){return PROJ.length},get PJ(){return PROJ},get paused(){return paused},get state(){return state},solidW,colTop:(x,z,y)=>colTop(x,z,y),get alive(){return aliveV},get debris(){let n=0;for(const s of DST)n+=s>0;return n},get chunks(){return chunks.filter(Boolean).length},get tris(){return R.info.render.triangles}};
+  window.KB={DEP,DEPT,PSLOT,WID,cars,trees,PIPES,LEAKS,carveDepth,waterAt,NPCS,npcRay,npcHit,laserFire,SUB,grid,rub,DST,DP,debM,GX,GXZ,ray,chip,hitscan,R,scene,setQual,meshChunk,NCH,P,explode,nuke,VEH,enterVeh,exitVeh,selW,inp,stick,BLD,get cars(){return cars},get wSel(){return wSel},get T(){return T},get proj(){return PROJ.length},get PJ(){return PROJ},get paused(){return paused},get state(){return state},solidW,colTop:(x,z,y)=>colTop(x,z,y),get alive(){return aliveV},get debris(){let n=0;for(const s of DST)n+=s>0;return n},get chunks(){return chunks.filter(Boolean).length},get tris(){return R.info.render.triangles}};
   requestAnimationFrame(loop);
 },30);
 }
