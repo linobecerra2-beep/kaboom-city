@@ -200,3 +200,16 @@ Mapa real: ~3280 × 1902 vóxeles. Guardarlo todo como hoy ocuparía cientos de 
   cada 0,4 s), semáforos en lista aparte (`SEMP`), tráfico mira solo carros cercanos y cada 3 cuadros, minimapa no se
   redibuja si no te mueves, mallas de adornos vacías no se dibujan.
 - Pruebas: `sc_v810.js` (vehículos, fuego, láser), `sc_calleD.js` (captura de una parada con adornos).
+
+## v8.11 (24/12/2026): policía, ejército, misiones, sonido y humo
+- **Búsqueda**: `crime(calor,puntos,tipo,id)` suma `HEAT`; `STAR` 0–5 (umbrales `STH`). `FOEX`=true mientras el daño es de ellos (no suma ni los hiere).
+  Agentes = 14 cupos extra de `NPCS` (`n.slot`, `n.foe` 1 policía / 2 soldado), IA en `foeStep`; equipo en `FHAT/FVEST/FGUN`.
+  Patrullas = carros del tráfico con `c.pol` (1 patrulla, 2 camión). Ruta: `polField` llena `PFD` (distancia por calle al jugador cada 2,5 s);
+  la usan patrullas (`polPick`) y agentes a pie (`foePath`). Empujan carros civiles; si el camino está cerrado, bajan ahí.
+  Helicóptero (`FHL`, dentro de `AIRS` con `foe`) desde 3 estrellas; tanque (`FTK`, `VEH` con `foe`) con 5.
+  Se escapa si nadie te ve 12 s; luego baja una estrella cada 8 s. Se apaga en Configuración (`kbLaw`).
+- **Misiones**: `MISL`, `misNew(k)`, `misEv(tipo,id)`; edificio marcado con `beam`. Edificio derrumbado = 30 % de sus bloques (`fellCheck`).
+- **Sonido**: `snd(tipo,tamaño,dist,x,z)` con lado (panner), retraso por distancia y eco (`RVB`); ambiente en `updAudio`.
+- **Efectos**: `PLUMES` (humo de ruinas), `soot` (hollín), `fireLight` (reusa `boomL`: no agrega luces).
+- Pruebas: `sc_v811a/b/c/d/e/h` (con `shot.py`, máximo 2 a la vez: más agota la memoria), `fotos.py` (varias capturas, GPU real), `sc_fps811`.
+- Lección: la red de calles (`RGN/RGE`) sigue fuera del mapa: filtrar esos nudos.
