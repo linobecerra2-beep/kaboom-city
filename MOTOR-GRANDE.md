@@ -213,3 +213,14 @@ Mapa real: ~3280 × 1902 vóxeles. Guardarlo todo como hoy ocuparía cientos de 
 - **Efectos**: `PLUMES` (humo de ruinas), `soot` (hollín), `fireLight` (reusa `boomL`: no agrega luces).
 - Pruebas: `sc_v811a/b/c/d/e/h` (con `shot.py`, máximo 2 a la vez: más agota la memoria), `fotos.py` (varias capturas, GPU real), `sc_fps811`.
 - Lección: la red de calles (`RGN/RGE`) sigue fuera del mapa: filtrar esos nudos.
+
+## v8.12 (24/12/2026)
+- Paredes rectas (`wallGeo`, `WDS`), bordes de calle lisos (`gmBuild`, `RSD`), lugares reales (`LUG`, `SY`, `estilo`), letreros (`letreros`), parque infantil (`parquecito`).
+- OJO: MeshLambert (r128) NO recibe `cameraPosition`; usar el uniforme `camP` (`CAMU`).
+- **Mallas en hilos** (`MW`, `mwSend`, `meshCore`, `meshPut`): 1 o 2 Workers hechos con el código de `meshCore`. Si el navegador los bloquea (o `?hilos=0`) se arma en el hilo principal. En pruebas, `KB.remesh(ms)` arma todo al momento.
+- Vértices de 20 bytes (antes 40): `position` + `normal` Int8x4 + `ck` (color en raíz cuadrada + tipo de superficie). Ya no existen `color` ni `mk` en los trozos.
+- `lodGo` reparte las zonas que entran por cuadro (cerca primero); `LDA` (90 a 150 m) ajusta sola la distancia con detalle según los FPS; `dynRes` en Ultra baja resolución si no llega a 45 FPS.
+- `MATQ`: tipo de superficie que ve el sombreado (11 = pared lisa sin friso caído); `MATK` sigue mandando al romper.
+- Medido (THR=4, misma calle): ciudad completa en unos 9 s (v8.11: más de 30 s). Con todo cargado, igual o algo más rápida que v8.11; explosión, 5 estrellas y nuclear: parecido, dentro del ruido.
+- Lección: antes de comparar FPS hay que ver que las dos versiones dibujen lo mismo (`pruebas/srv` + `KB.chunksA()`): la v8.11 daba 60 FPS porque la ciudad no había cargado.
+- Pruebas nuevas: `sc_tour`, `sc_letras`, `sc_rompe812`, `sc_corre812`, `sc_perf812`; `perfil.py` acepta `INC=1` (inclusivo) y `PRE=archivo.js`. `sc_doors`/`sc_doors2` son del mapa viejo: fallan también en v8.11.
