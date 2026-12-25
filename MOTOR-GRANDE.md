@@ -250,3 +250,35 @@ Mapa real: ~3280 × 1902 vóxeles. Guardarlo todo como hoy ocuparía cientos de 
   ligero `NPCL` lejos; brazos y piernas en una malla cada uno). Fachadas: cola `FACS.q` con ~0,5 ms por cuadro y rehacer cada 0,3 s.
   Teléfono simulado (THR=4, `sc_fps813.js`, misma ciudad cargada, promedio de 2 tandas alternadas) v8.12 → v8.13: calle 38,5 → 38, parque 42 → 38,5,
   explosión 29,5 → 27. M4: muy variable en ambas. Nuclear (sin frenar la CPU) igual. Qué pesa cada cosa: `sc_peso813.js`; carga: comparar trozos por segundo.
+
+## v9.0 (24/12/2026): física de Blender, montar vehículos, armas nuevas, dinero y tres modos
+- **Física y movimientos de Blender** (`modelos/fisica.bin`, fuentes en `blender/`): `FIS` lo carga. `npcAnim` mezcla los clips de gente (caminar, correr,
+  apuntar, subir, moto) y `npcMx` arma las matrices; `rdGo` elige una caída simulada para los muertos; `WKS/WKM` piezas del carro que estalla
+  (capó, puerta, parachoques, rueda); `rubGo` piedras, `tumbGo` árboles y postes, `volGo` objetos sueltos. `fisReset` al reconstruir. Si el archivo no carga, sigue lo simple.
+- **Montar** (`nearVeh` → `{st:carro}` o `{mo:poste k=10}` → `stTomar`): el carro del tráfico se cambia por uno manejable (`stGet`, máximo 2 por tipo) y al bajarse vuelve (`stBack`).
+  Patrullas incluidas (`v.pol`, luces y calor). Moto: `carSpring` (caballito), `motoTira` (caída) y piloto visible `AV` + `piloto(dt)` en el puesto `NN` de `npcM`.
+- **Armas 7–13** (`NVM`, `armMat`, `modelos/armas.bin`): lanzagranadas, minigun, francotirador (`tiroPerf`, `zoomFov`, `#mira`), lanzallamas (`fuego`), racimo, sísmico (`sismo`), aéreo.
+  La pieza que se mueve va en `G.userData.giro`. `rayFino`: las balas entran por los trocitos de 25 cm que faltan (antes se trababan en bloques a medio romper).
+- **Economía** (`HIS`, `PREC`, `NIV`, `compra`, `gana`, `niv`, `tiene`): se guarda en `kbHist` (historia), `kbSand` (niveles del sandbox), `kbModo`, `kbGod`.
+  xN multiplica el VOLUMEN destruido: radio × raíz cúbica de N. Bomba nuclear xN = N bombas seguidas.
+- **Modos**: `jugar('historia'|'sandbox')`, `abreMenu`; Online es un botón apagado. `refW` arma tienda y barra según lo comprado.
+- **Historia** (`CAPS`, `HM`): capítulos = lista de pasos (`ir, montar, carrera, blanco, carro, edif, compra, escapa, patrulla, agente, aire, aguanta`). `histEv` recibe los mismos
+  sucesos que `misEv`. `ley` enciende la policía solo en ese capítulo (`leyOK`). Las misiones sueltas pagan más según el capítulo.
+- Lecciones: `new THREE.Vector4()` empieza en (0,0,0,**1**): la moto salía acostada. `v.st` ya era el timón: no usarlo como marca (ahora se mira `v.g`).
+- Medido (THR=4, tandas alternadas) v8.13 → v9.0: calle 33 → 30, parque 35 → 35; explosión igual en el perfil (física nueva: 2,9 % del cuadro). Diferencias dentro del ruido.
+- Pruebas: `sc_v9a` armas en mano, `sc_v9c1/c2` volumen por arma y mejora contra un muro, `sc_v9h0/h6/h9` los 12 capítulos, `sc_v9k` casos especiales,
+  `sc_v9pil` moto y piloto, `sc_v9tw` torre, `sc_v9x10` todo a x10, `pantallas.py` menú, tienda e historia.
+
+### v9.0: rendimiento (25/12/2026)
+Teléfono simulado (THR=4, tandas alternadas contra la v9.0 sin optimizar, resolución automática activa): quieto 30 → 47 FPS, caminando 22 → 36,
+explosiones 19 → 27. Con la resolución fija: quieto +22 %, caminando +11 % (el resto lo da la resolución automática).
+- **Zonas juntas** (`GRZ`, `grStep`): lista de zonas que cambiaron en vez de recorrer 16 384 casillas. Dibujos de ciudad 113 → 39.
+- **Filtro de órdenes WebGL** (junto a `const R`): three r128 reconfigura cada `InstancedMesh` en cada dibujo; se recuerda por VAO. ~750 → 60 órdenes por cuadro.
+- **`instRng`**: sube solo las copias en uso (`count`). OJO: si una lista cambia sin `needsUpdate`, no se sube. `renderBufferDirect` salta lo que tiene 0 copias o `nv` (adornos fuera de la vista).
+- **Sombras** (`ShaderChunk` retocado antes de crear materiales): 5 lecturas en vez de 16 salvo en bordes; nada si la cara da la espalda al sol. En movimiento, cada 2 cuadros bajo 50 FPS y cada 3 bajo 32.
+- **`dynRes`**: busca 60 (antes 45) hasta 60 % de resolución, actúa aunque la CPU vaya cargada (`c*f<800`) y no repite en 45 s la que no dio (`drHi`).
+- Gente fuera de la vista: cada 4 cuadros (`sk`). Colores de gente y carros: solo si cambian.
+- El cielo se pinta de último (`xyww`, `renderOrder` 9) y la ciudad de cerca a lejos (`ordenD`, `rd`): en la Iris Xe no se notó.
+- **Fallo corregido** (también en v8.13): al recuperar la tarjeta gráfica (`webglcontextrestored`) la ciudad volvía negra; ahora recarga las texturas.
+- Lección: `perfil.py` con THR=4 frena menos que `fps.py`; para FPS usar `fps.py`. Lo más fiable: apagar partes en la misma partida (`sc_abl9`, `sc_abx9`). No tapar la ventana.
+- Pruebas: `sc_real9` (quieto y caminando), `sc_realx9` (explosiones), `sc_cmp9` (mismas vistas), `sc_ctx9` (perder la tarjeta), `sc_cnt9` (órdenes).

@@ -24,3 +24,10 @@ Si `calle.bin` no carga, el juego sigue con los modelos simples de siempre.
 ## Rehacer o cambiar un modelo
 `blender --background --python calle.py -- <carpeta> [nombres] [foto.jpg]`
 `kb.py` es la librería (formas, sombras de contacto en los colores, exportar y foto de control).
+
+## Otros archivos
+- `fisica.bin` (302 KB): caídas de personas, carros que estallan, piedras, árboles, postes y movimientos de la gente, simulados en Blender.
+  Rehacer: `fisica.py` y `animar.py` (cada uno a un `.json`) y luego `python empacar.py <carpeta de los json> ../modelos/fisica.bin`.
+- `armas.bin` (1,1 MB): 7 armas nuevas con sus piezas móviles (`nombre.1`), la moto para montar y las piezas sueltas de carro.
+  Rehacer: `blender --background --factory-startup --python armas.py -- ../modelos todos [foto.jpg]`.
+- Las fuentes están en `../blender/`. **Publicar los tres `.bin`.**
