@@ -224,3 +224,29 @@ Mapa real: ~3280 × 1902 vóxeles. Guardarlo todo como hoy ocuparía cientos de 
 - Medido (THR=4, misma calle): ciudad completa en unos 9 s (v8.11: más de 30 s). Con todo cargado, igual o algo más rápida que v8.11; explosión, 5 estrellas y nuclear: parecido, dentro del ruido.
 - Lección: antes de comparar FPS hay que ver que las dos versiones dibujen lo mismo (`pruebas/srv` + `KB.chunksA()`): la v8.11 daba 60 FPS porque la ciudad no había cargado.
 - Pruebas nuevas: `sc_tour`, `sc_letras`, `sc_rompe812`, `sc_corre812`, `sc_perf812`; `perfil.py` acepta `INC=1` (inclusivo) y `PRE=archivo.js`. `sc_doors`/`sc_doors2` son del mapa viejo: fallan también en v8.11.
+
+## v8.13 (24/12/2026): aspecto y física de todo lo cercano
+- **Nubes** (`CLOUDS`): cúmulos de copos en la tarjeta gráfica (26 nubes × 12 copos, atlas `cloudTex`), cirros en el cielo.
+- **Pasto** (`grassG`, `GRN` 4200, 30 m): hojas curvas con ráfagas; se acuesta con el jugador, vehículos, rotor y explosiones
+  (`uGP`). Explosión en suelo natural: chorro de terrones y polvo (`MATK[GTOP]===6`).
+- **Casas** (`facade`, `facUpd`, `facM`): marcos, rejas finas, balcones, aleros de teja y aires en los edificios cercanos, sin vóxeles.
+  `FACS.dirty=1` obliga a rehacerlos (lo hace `stamp`). **Derrumbes** (`TROZOS`, `trozos(cnt)`, `updTrz`): caen pedazos enteros
+  de fachada que se parten al tocar el piso.
+- **Vehículos**: ruedas y suspensión en el sombreador de `carMatI`. Atributos: `wc` (centro y radio de la rueda, por vértice) e
+  `iw` (giro, dirección + 4 si frena, cabeceo, balanceo, por carro). Los manejables usan `uW/uH` (`carSpring`). Piezas: `pk` 2 faro, 3 luz trasera.
+  Huellas (`trackQ`, 900), polvo y humo de caucho (`carTrail`), orugas que ruedan (`mkTrack/trackSet`), tanque que se sacude al
+  disparar (`rk/rr`), carros que se vuelcan (`c.tip`), rotor que levanta polvo.
+- **Personas**: `npcPose` calcula la postura en `n.J` (0-3 ángulo de brazos y piernas, 4-7 codo/rodilla, 8-11 separación, 12-15 doblez de
+  lado) y el sombreador `NPSH` dobla codos y rodillas (atributo `ib`; la sombra usa `npcDep`). El paso sale de lo que de verdad
+  caminó: los pies no patinan. Muertos: péndulo (`n.fg` = boca arriba o abajo según el golpe, `n.fv`) y extremidades flojas (`n.R` postura final).
+  Se corrigió que los brazos apuntaban hacia atrás al huir y al apuntar. Variedad: pelo largo, gorra, morral, estatura, mangas.
+- **Armas**: `hand()` hace las manos; `mv('pump'|'roc'|'blk', pieza)` marca piezas móviles que `bakeVM` hornea aparte. `vmAnim` (resortes, vaivén,
+  golpe del mazo, corredera, recarga) y `vmFire` (fogonazo `FLM`, casquillos `casM`, luz).
+- **Adornos de calle de Blender** (`modelos/calle.bin`, ver `modelos/LEEME.md`): `PKN` cerca, `PKM` lejos; `PKR` metros y `PKC` cantidad.
+  Si el archivo no carga, quedan los simples. **Publicar también `modelos/`.**
+- Pruebas: `sc_v813a` paisaje, `b` y `f` vehículos, `d` y `e` casas y derrumbe, `g` y `h` personas, `c` e `i` armas. Primero `arranca.py`.
+- Lecciones: código que corre al cargar antes de `const ZERO=…,tC=…` no puede usar `tC`. En `mat4`, girar +X sube el frente (-Z).
+- **Rendimiento v8.13**: `npcM` guarda los datos de la gente y no se dibuja; `npcCull` copia cada cuadro a `npcD` solo a quien se ve (detallado < 20 m,
+  ligero `NPCL` lejos; brazos y piernas en una malla cada uno). Fachadas: cola `FACS.q` con ~0,5 ms por cuadro y rehacer cada 0,3 s.
+  Teléfono simulado (THR=4, `sc_fps813.js`, misma ciudad cargada, promedio de 2 tandas alternadas) v8.12 → v8.13: calle 38,5 → 38, parque 42 → 38,5,
+  explosión 29,5 → 27. M4: muy variable en ambas. Nuclear (sin frenar la CPU) igual. Qué pesa cada cosa: `sc_peso813.js`; carga: comparar trozos por segundo.
